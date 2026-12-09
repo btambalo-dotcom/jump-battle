@@ -90,6 +90,43 @@ button:active{transform:scale(.97)}
 .card .row.hi span{font-size:28px;font-weight:900}
 .ptimer{text-align:center;font-size:44px;font-weight:900;font-variant-numeric:tabular-nums}
 .ptimer.low{color:#ff6b6b}
+
+/* ===== tabuleiro v2 ===== */
+.board{display:block;position:relative;margin:12px;padding:0;border-radius:30px;overflow:hidden;--s:min(6.1vw,9vh);
+ background:radial-gradient(circle at 15% 15%,#6d4bff 0,transparent 45%),radial-gradient(circle at 85% 85%,#ff4f8b66 0,transparent 45%),radial-gradient(circle at 80% 10%,#00c2ff44 0,transparent 40%),linear-gradient(160deg,#2b1d7a,#141a4f);
+ box-shadow:inset 0 0 0 6px rgba(255,255,255,.12),0 10px 30px rgba(0,0,0,.5)}
+.board:before{content:'';position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.09) 1.5px,transparent 1.6px);background-size:22px 22px}
+.road{position:absolute;inset:0;width:100%;height:100%}
+.deco{position:absolute;font-size:calc(var(--s)*.7);opacity:.28;pointer-events:none;filter:saturate(1.3)}
+.sq{position:absolute;width:var(--s);height:var(--s);transform:translate(-50%,-50%);border-radius:26%;
+ background:linear-gradient(160deg,color-mix(in srgb,var(--c) 55%,#fff),var(--c) 55%,color-mix(in srgb,var(--c) 70%,#000));
+ border:3px solid #fff;box-shadow:0 5px 0 color-mix(in srgb,var(--c) 55%,#000),0 9px 16px rgba(0,0,0,.5);min-height:0}
+.sq b{font-size:calc(var(--s)*.5);text-shadow:0 3px 0 rgba(0,0,0,.25)}
+.sq .num{font-size:calc(var(--s)*.17);top:2px;left:6px}
+.sq.tj{outline:none}
+.sq .badge{position:absolute;top:-9px;right:-9px;width:calc(var(--s)*.38);height:calc(var(--s)*.38);border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff6b0,#f5b400 60%,#c98a00);border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-size:calc(var(--s)*.22);color:#7a4a00;box-shadow:0 2px 6px rgba(0,0,0,.4);animation:spinb 6s linear infinite}
+@keyframes spinb{to{transform:rotate(360deg)}}
+.sq.start,.sq.end{width:calc(var(--s)*1.15);height:calc(var(--s)*1.15)}
+.sq.start{background:linear-gradient(160deg,#ffe066,#ff9f1c);box-shadow:0 5px 0 #b86b00,0 9px 16px rgba(0,0,0,.5)}
+.sq.start b{font-size:calc(var(--s)*.22)}
+.sq.end{background:repeating-conic-gradient(#111 0 25%,#fff 0 50%) 0 0/16px 16px;box-shadow:0 5px 0 #000,0 0 24px #ffd54f}
+.sq.end b{font-size:calc(var(--s)*.45);background:none;text-shadow:0 2px 6px #000}
+.pawns{position:absolute;left:50%;bottom:62%;right:auto;transform:translateX(-50%);display:flex;gap:0;flex-wrap:nowrap;z-index:3}
+.pawn{width:calc(var(--s)*.55);height:calc(var(--s)*.77);min-width:0;min-height:0;border:0;border-radius:0;background:none!important;box-shadow:none;margin:0 -3px;filter:drop-shadow(0 3px 2px rgba(0,0,0,.5))}
+.pawn svg{width:100%;height:100%;display:block}
+.pawn.cur{animation:hop .8s ease-in-out infinite}
+@keyframes hop{50%{transform:translateY(-35%)}}
+.panel{background:linear-gradient(180deg,#1a2360,#10173f)}
+.dice{width:110px;height:110px;margin:6px auto;background:linear-gradient(145deg,#fff,#e2e2ea);border-radius:24px;box-shadow:inset -6px -6px 0 rgba(0,0,0,.07),0 8px 0 #a9a9bb,0 16px 22px rgba(0,0,0,.45);display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);padding:14px}
+.dice i{width:22px;height:22px;border-radius:50%;margin:auto;background:radial-gradient(circle at 35% 35%,#4a4f9a,#141a4f)}
+.dice i.e{background:none}
+.dice.roll{animation:roll .35s linear infinite}
+@keyframes roll{25%{transform:rotate(12deg) translateY(-8px)}75%{transform:rotate(-12deg) translateY(-4px)}}
+.timer{display:flex;flex-direction:column;align-items:center;gap:6px}
+.hgw{display:flex;align-items:center;gap:14px}
+.hg{width:70px;height:105px}
+.bar{width:100%}
+@media (orientation:portrait){.board{--s:min(8.4vw,7.6vh)}}
 </style>
 </head>
 <body>
@@ -112,6 +149,8 @@ D:`amor,saudade,tempo,preguiça,ciúme,sorte,azar,inverno,verão,eletricidade,in
 L:`futebol,basquete,vôlei,natação,golfe,boliche,xadrez,dominó,videogame,teatro,circo,montanha-russa,roda-gigante,carrossel,piquenique,churrasco,acampamento,pescaria,karaokê,show,festa junina,carnaval,piscina,parque aquático,esconde-esconde,pega-pega,amarelinha,quebra-cabeça,baralho,bingo,pebolim,sinuca,ping-pong,skate,surfe,balé,capoeira,judô,karatê,boxe,corrida,maratona,ciclismo,Olimpíadas,Copa do Mundo,Super Bowl,beisebol,hóquei,esqui,snowboard,trilha,yoga,academia,desenho animado,novela,festa do pijama,parque de diversões,batata quente,cama elástica,tobogã,cabo de guerra,dança das cadeiras,pintura,fotografia,jardinagem,leitura,tênis de mesa,paraquedismo,caça ao tesouro,tirolesa,passeio de barco,cruzeiro,fogos de artifício,festa de aniversário,mágica,patinação no gelo`,
 M:`unicórnio,robô,pirâmide,ovo de Páscoa,cavalo-marinho,lanterna,chuva,neve,nuvem,sol,lua,estrela,raio,tornado,cachoeira,ponte,farol,semáforo,ambulância,pão de queijo,brigadeiro,feijoada,coxinha,açaí,café,chocolate,mágico,super-herói,vampiro,zumbi,bruxa,dragão,alienígena,disco voador,tesouro,mapa do tesouro,labirinto,boneco de neve,rena,duende,anjo,coração partido,selfie,emoji,careta,soluço,cócegas,bigode,barba,tatuagem,careca,ninho,arco e flecha,castelo de areia,arco-íris,teia de aranha,pegada,fantasia,pijama,banheira,chuveiro,arroto,ronco,sombrinha de praia,coqueiro,cacto,girassol,rosa,maçã,melancia,uva,limonada,cachorro-quente,espaguete,sushi,panqueca,algodão-doce,pirulito`
 };
+const EXTRA={"P": "canguru-bebê,esquilo,pavão,avestruz,hipopótamo,rinoceronte,gorila,panda,coala,foca,golfinho,lagosta,caranguejo,minhoca,mosquito,joaninha,morcego,pica-pau,tucano,arara,veterinário,piloto,juiz,garçom,pintor,detetive,cientista,fazendeiro,motorista de ônibus,salva-vidas,Nova York,Paris,Japão,Amazônia,vulcão,lago,biblioteca,museu,estádio,shopping,posto de gasolina,banco,correio,farmácia", "O": "cafeteira,torradeira,ferro de passar,lixeira,regador,tesoura de jardim,serrote,chave de fenda,parafuso,prego,ímã,bússola,binóculo,lupa,termômetro,calculadora,grampeador,clipe,envelope,carimbo,abajur,cortina,tapete,cabide,pente,batom,perfume,colar,brinco,bota,sandália,boné,gravata,pijama,cobertor,berço,carrinho de bebê,mamadeira,chupeta,dado,apito,trampolim", "A": "assoprar bolinha de sabão,fazer cócegas,fazer massagem,dar banho no cachorro,trocar fralda,arrumar a cama,fazer as malas,pegar o ônibus,pedir carona,atravessar a rua,mexer a panela,fritar ovo,descascar banana,espremer laranja,tricotar,jogar boliche,lançar a vara de pesca,ordenhar a vaca,andar a cavalo,tocar violão,tocar bateria,tocar piano,reger orquestra,fazer embaixadinha,dar cambalhota,plantar bananeira,fazer flexão,se alongar,mandar beijo,dar uma piscadinha,fazer silêncio,ficar bravo,levar susto,ter um sonho bom,se perder", "D": "primavera,outono,madrugada,meio-dia,eternidade,futuro,passado,presente,saúde,doença,riqueza,pobreza,sabedoria,curiosidade,inveja,orgulho,esperança,fé,gratidão,perdão,mudança,crescimento,equilíbrio,ritmo,cheiro,sabor,temperatura,oxigênio,magnetismo,evolução,história,geografia,matemática,poesia,imaginação,criatividade,tecnologia,inteligência artificial,lei,regra", "L": "jogo da velha,forca,stop,adedanha,mímica,detetive (jogo),Banco Imobiliário,UNO,Lego,massinha,pintura a dedo,origami,bolha de sabão,carrinho de rolimã,pião,bolinha de gude,ioiô,bambolê,pula-pula,boia,caiaque,stand up paddle,jet ski,mergulho com snorkel,observar estrelas,cinema ao ar livre,maratona de séries,noite da pizza,festa à fantasia,Halloween,amigo secreto,ceia de Natal,caça aos ovos,dia de praia,tirar cochilo", "M": "panela de pressão,beija-flor,estrela-do-mar,concha,pérola,diamante,ouro,coroa de rei,espada,escudo,armadura,cavaleiro,canhão,submarino,trator,escavadeira,guindaste,arranha-céu,moinho de vento,igreja,sino,relâmpago,iceberg,pinguim de geladeira,meia de Natal,biscoito,pão francês,brigadeiro de colher,pastel,tapioca,churros,milho verde,picolé,refrigerante,suco,água de coco,gelatina,cupcake"};
+for(const k in EXTRA) WORDS[k]+=','+EXTRA[k];
 for(const k in WORDS) WORDS[k]=WORDS[k].split(',').map(s=>s.trim()).filter(Boolean);
 
 const N=60, LAST=N-1;
@@ -134,7 +173,6 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
 document.addEventListener('click',()=>{wake();if(actx&&actx.state==='suspended')actx.resume()},{passive:true});
 
 const params=new URLSearchParams(location.search);
-if(params.get('sala')) phone(params.get('sala'),+params.get('time')||0); else host();
 
 /* ================= TABULEIRO (iPad) ================= */
 var S=null, peer=null, conns={}, netOk=false, qrOpen=false, busy=false, lastSec=null;
@@ -222,7 +260,7 @@ async function acertou(k){
   const t=S.teams[k];
   if(t.pos===LAST){S.winner=k;S.phase='fim';S.card=null;commit();fanfare();busy=false;return}
   S.turn=k;S.phase='rolando';S.card=null;S.allPlay=false;S.die=1;commit();
-  for(let j=0;j<14;j++){S.die=1+Math.floor(Math.random()*6);const d=$('#die');if(d)d.textContent=DICE[S.die-1];beep(250+j*25,.03,.15);await sleep(60+j*6)}
+  for(let j=0;j<14;j++){S.die=1+Math.floor(Math.random()*6);const d=$('#die');if(d){d.classList.add('roll');d.innerHTML=diceInner(S.die)}beep(250+j*25,.03,.15);await sleep(60+j*6)}
   renderHost();await sleep(600);
   for(let s=0;s<S.die&&t.pos<LAST;s++){t.pos++;renderBoard();beep(520,.06,.2);await sleep(300)}
   if(t.pos===LAST)fanfare();
@@ -240,20 +278,36 @@ function tick(){
 }
 function timerHTML(rem){
   const s=Math.max(0,Math.ceil(rem/1000)),p=Math.max(0,Math.min(100,rem/(S.secs*10)));
-  return `<div class="s ${s<=10?'low':''}">⏳ ${s}</div><div class="bar"><i style="width:${p}%"></i></div>`;
+  return `<div class="hgw">${hourglass(rem/(S.secs*1000))}<div class="s ${s<=10?'low':''}">${s}</div></div><div class="bar"><i style="width:${p}%"></i></div>`;
 }
 
+var DECO=[['✏️',3,3],['🎨',48,3],['⭐',95,4],['💡',2,50],['🖍️',97,48],['🎲',3,96],['🏆',50,97],['✨',96,95],['⭐',27,45],['✏️',72,52]];
+function sqPos(i){const r=Math.floor(i/10),k=i%10,c=r%2?9-k:k;return{x:7+c*9.6,y:11+r*15.6+Math.sin((c+r)*1.1)*2.2}}
+function pawnSVG(col){return `<svg viewBox="0 0 40 56"><ellipse cx="20" cy="52" rx="15" ry="3.5" fill="rgba(0,0,0,.35)"/><path d="M7 50 Q7 40 14 36 Q9 30 13 24 L27 24 Q31 30 26 36 Q33 40 33 50 Z" fill="${col}" stroke="#fff" stroke-width="2.5"/><circle cx="20" cy="14" r="10" fill="${col}" stroke="#fff" stroke-width="2.5"/><circle cx="16.5" cy="10.5" r="3" fill="rgba(255,255,255,.65)"/><path d="M12 42 Q20 39 28 42" stroke="rgba(255,255,255,.4)" stroke-width="2" fill="none"/></svg>`}
 function boardHTML(){
+  const pts=BOARD.map(sq=>sqPos(sq.i));
+  const d=pts.map((p,i)=>(i?'L':'M')+p.x.toFixed(2)+' '+p.y.toFixed(2)).join(' ');
+  const road=`<svg class="road" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${d}" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="44" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="${d}" fill="none" stroke="#f3e3c0" stroke-width="34" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="${d}" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="8 10" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
+  const deco=DECO.map(([e,x,y],k)=>`<span class="deco" style="left:${x}%;top:${y}%;transform:translate(-50%,-50%) rotate(${(k*37)%50-25}deg)">${e}</span>`).join('');
   let cells='';
-  for(let r=0;r<6;r++)for(let c=0;c<10;c++){
-    const i=r*10+(r%2?9-c:c),sq=BOARD[i];
-    const pawns=S.teams.map((t,k)=>t.pos===i?`<span class="pawn ${S.turn===k&&S.phase!=='fim'?'cur':''}" style="background:${t.color}"></span>`:'').join('');
+  BOARD.forEach(sq=>{
+    const i=sq.i,p=pts[i];
+    const pawns=S.teams.map((t,k)=>t.pos===i?`<span class="pawn ${S.turn===k&&S.phase!=='fim'?'cur':''}">${pawnSVG(t.color)}</span>`:'').join('');
     const cls=['sq',sq.tj?'tj':'',i===LAST?'end':'',i===0?'start':''].join(' ');
-    const lbl=i===0?'INÍCIO':i===LAST?'🏁 CHEGADA':i;
-    cells+=`<div class="${cls}" style="grid-row:${r+1};grid-column:${c+1};--c:${CATS[sq.cat].c}"><span class="num">${lbl}</span><b>${sq.cat}</b>${sq.tj?'<span class="star">★ TODOS JOGAM</span>':''}<div class="pawns">${pawns}</div></div>`;
-  }
-  return `<div class="board" id="board">${cells}</div>`;
+    const inner=i===0?'<b>INÍCIO</b>':i===LAST?'<b>🏆</b>':`<span class="num">${i}</span><b>${sq.cat}</b>`;
+    cells+=`<div class="${cls}" style="left:${p.x}%;top:${p.y}%;--c:${CATS[sq.cat].c}">${inner}${sq.tj?'<span class="badge">★</span>':''}<div class="pawns">${pawns}</div></div>`;
+  });
+  return `<div class="board" id="board">${road}${deco}${cells}</div>`;
 }
+var PIPS={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+function diceInner(n){return [...Array(9)].map((_,k)=>`<i class="${PIPS[n].includes(k)?'':'e'}"></i>`).join('')}
+function hourglass(f){f=Math.max(0,Math.min(1,f));const t=44*f,b=44*(1-f);
+ return `<svg class="hg" viewBox="0 0 80 120"><defs><clipPath id="ct"><path d="M12 12 L68 12 Q68 40 42 58 L38 58 Q12 40 12 12Z"/></clipPath><clipPath id="cb"><path d="M38 62 L42 62 Q68 80 68 108 L12 108 Q12 80 38 62Z"/></clipPath></defs>
+ <rect x="4" y="2" width="72" height="9" rx="4" fill="#c98a3a"/><rect x="4" y="109" width="72" height="9" rx="4" fill="#c98a3a"/>
+ <path d="M12 12 L68 12 Q68 40 42 60 Q68 80 68 108 L12 108 Q12 80 38 60 Q12 40 12 12Z" fill="rgba(255,255,255,.15)" stroke="#fff" stroke-width="2.5"/>
+ <rect x="0" y="${58-t}" width="80" height="${t}" fill="#f5c518" clip-path="url(#ct)"/>
+ <rect x="0" y="${108-b}" width="80" height="${b}" fill="#f5c518" clip-path="url(#cb)"/>
+ ${f>0&&f<1?'<line x1="40" y1="58" x2="40" y2="106" stroke="#f5c518" stroke-width="2" stroke-dasharray="3 3"/>':''}</svg>`}
 function renderBoard(){const b=$('#board');if(b)b.outerHTML=boardHTML()}
 
 function panelHTML(){
@@ -278,12 +332,12 @@ function panelHTML(){
       mid+=`<div class="hint">${S.allPlay?'A carta foi para <b>todos</b> os celulares. Um desenhista de cada time!':'A carta está no celular do time. O desenhista olha a palavra da categoria.'}</div>`;
       btns=`<button class="big go" onclick="comecarTempo()">▶ Virar ampulheta</button><button class="big" onclick="trocarCarta()">🔄 Trocar carta</button>`;
     }else if(S.phase==='tempo'||S.phase==='julgar'){
-      mid+=`<div class="timer" id="timer">${S.phase==='tempo'?timerHTML(S.timerEnd-Date.now()):'<div class="s low">⌛ Acabou!</div>'}</div>`;
+      mid+=`<div class="timer" id="timer">${S.phase==='tempo'?timerHTML(S.timerEnd-Date.now()):'<div class="hgw">'+hourglass(0)+'<div class="s low">Acabou!</div></div>'}</div>`;
       btns=S.allPlay
         ?S.teams.map((t,i)=>`<button class="big" style="background:${t.color}" onclick="acertou(${i})">✔ ${esc(t.name)} acertou</button>`).join('')+`<button class="big no" onclick="errou()">✖ Ninguém acertou</button>`
         :`<div class="row2"><button class="big go" onclick="acertou(${S.turn})">✔ Acertou</button><button class="big no" onclick="errou()">✖ Errou</button></div>`;
     }else if(S.phase==='rolando'){
-      mid+=`<div class="die" id="die">${DICE[(S.die||1)-1]}</div><div class="hint">Andando…</div>`;
+      mid+=`<div class="dice" id="die">${diceInner(S.die||1)}</div><div class="hint">Andando ${S.die||''} casas…</div>`;
     }
   }
   return `<div class="logo">Desenha Aí!</div>${teams}${mid}${btns}
@@ -364,6 +418,7 @@ function phone(room,team){
   }
   draw();connect();
 }
+if(params.get('sala')) phone(params.get('sala'),+params.get('time')||0); else host();
 </script>
 </body>
 </html>
