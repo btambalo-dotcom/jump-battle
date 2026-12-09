@@ -132,6 +132,11 @@ button:active{transform:scale(.97)}
 @media (orientation:portrait){.board{--s:min(8.4vw,7.6vh)}}
 .fsbtn{position:fixed;top:10px;right:10px;z-index:8;background:rgba(255,255,255,.15);padding:10px 14px;font-size:15px}
 body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;margin-top:auto;padding:8px;border-radius:12px;background:rgba(0,0,0,.2)}
+.legend div{display:flex;align-items:center;gap:6px;font-size:11px;opacity:.85;white-space:nowrap;overflow:hidden}
+.legend b{background:var(--c);width:18px;height:18px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0}
+.legend .tjl b{background:#f5b400;color:#7a4a00}
+.panel .tools{margin-top:0}
 </style>
 </head>
 <body>
@@ -317,6 +322,8 @@ function hourglass(f){f=Math.max(0,Math.min(1,f));const t=44*f,b=44*(1-f);
  ${f>0&&f<1?'<line x1="40" y1="58" x2="40" y2="106" stroke="#f5c518" stroke-width="2" stroke-dasharray="3 3"/>':''}</svg>`}
 function renderBoard(){const b=$('#board');if(b)b.outerHTML=boardHTML()}
 
+const LEG={P:'Pessoa/lugar/animal',O:'Objeto',A:'Ação',D:'Difícil',L:'Lazer',M:'Mix'};
+function legendHTML(){return `<div class="legend">${ORDER.split('').map(k=>`<div style="--c:${CATS[k].c}"><b>${k}</b>${LEG[k]}</div>`).join('')}<div class="tjl" style="grid-column:span 2"><b>★</b>Todos jogam</div></div>`}
 function panelHTML(){
   const cur=S.teams[S.turn],sq=BOARD[cur.pos];
   const teams=`<div class="teams">${S.teams.map((t,i)=>`<div class="team ${i===S.turn&&S.phase!=='fim'?'cur':''}" style="--tc:${t.color}"><span class="dot"></span><span class="nm">${esc(t.name)}</span><span class="ps">${t.pos===LAST?'🏁':'casa '+t.pos}</span><span title="celular">${conns[i]?'📱':'⚠️'}</span></div>`).join('')}</div>`;
@@ -348,7 +355,7 @@ function panelHTML(){
     }
   }
   return `<div class="logo">Desenha Aí!</div>${teams}${mid}${btns}
-  <div class="tools"><button onclick="toggleQR()">📱 Conectar celulares</button><button onclick="novoJogo()">↺ Novo jogo</button></div><button class="big" style="font-size:15px;padding:10px;margin-top:0" onclick="toggleFS()">⛶ Tela cheia</button>
+  ${legendHTML()}<div class="tools"><button onclick="toggleQR()">📱 Conectar celulares</button><button onclick="novoJogo()">↺ Novo jogo</button></div><button class="big" style="font-size:15px;padding:10px;margin-top:0" onclick="toggleFS()">⛶ Tela cheia</button>
   <div class="net">${typeof Peer==='undefined'?'⚠️ Sem internet/bloqueado: abra pelo link do site':netOk?'🟢 Tabuleiro online':'🔴 Conectando o tabuleiro…'}</div>`;
 }
 function joinUrl(i){return location.origin+location.pathname+'?sala='+encodeURIComponent(S.room)+'&time='+i}
