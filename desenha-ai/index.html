@@ -189,7 +189,7 @@ function unlockAudio(){try{if(navigator.audioSession)navigator.audioSession.type
   try{const a=ac(),b=a.createBuffer(1,1,22050),s=a.createBufferSource();s.buffer=b;s.connect(a.destination);s.start(0);a.resume()}catch(e){}
   if(!_unlocked){_unlocked=true;try{const el=new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=');el.playsInline=true;el.play().catch(()=>{})}catch(e){}}}
 ['touchstart','touchend','pointerdown','click','keydown'].forEach(ev=>document.addEventListener(ev,unlockAudio,{passive:true,capture:true}));
-function testSound(){unlockAudio();let j=0;const it=setInterval(()=>{diceClack();if(++j>8){clearInterval(it);diceLand();setTimeout(()=>[0,1,2].forEach((s,i)=>setTimeout(()=>stepSound(s),i*300)),300)}},70)}
+function testSound(){_sndUnlocked=true;play('jogada3')}
 let _nb=null;
 function noiseBuf(){const a=ac();if(_nb)return _nb;const b=a.createBuffer(1,a.sampleRate*.5,a.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return _nb=b}
 function noise(dur,freq,q,vol,type='bandpass'){try{const a=ac(),s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain(),t=a.currentTime;s.buffer=noiseBuf();f.type=type;f.frequency.value=freq;f.Q.value=q;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);s.connect(f);f.connect(g);g.connect(a.destination);s.start(t);s.stop(t+dur+.02)}catch(e){}}
@@ -198,6 +198,14 @@ function diceClack(){noise(.04,2200+Math.random()*2500,6,.5);tone(900+Math.rando
 function diceLand(){noise(.12,180,1,.8,'lowpass');tone(160,60,.18,.5);setTimeout(()=>{noise(.03,3000,5,.35);tone(1100,700,.03,.1,'triangle')},90)}
 function stepSound(n){tone(520+n*45,380+n*45,.09,.35,'triangle');noise(.025,2500,4,.25)}
 var movingTeam=-1;
+
+const SNDN=['jogada1','jogada2','jogada3','jogada4','jogada5','jogada6','tick','fim','vitoria','carta'];
+const SND={};SNDN.forEach(n=>{const a=new Audio('sons/'+n+'.wav?v=2');a.preload='auto';a.playsInline=true;SND[n]=a});
+let _sndUnlocked=false;
+function unlockSnd(){if(_sndUnlocked)return;_sndUnlocked=true;
+  for(const n in SND){const a=SND[n];a.muted=true;const p=a.play();if(p&&p.then)p.then(()=>{if(a.muted){a.pause();a.currentTime=0;a.muted=false}}).catch(()=>{a.muted=false;_sndUnlocked=false});else{a.pause();a.muted=false}}}
+['touchend','click','pointerup'].forEach(ev=>document.addEventListener(ev,unlockSnd,{passive:true,capture:true}));
+function play(n){const a=SND[n];if(!a)return;try{a.muted=false;a.currentTime=0;const p=a.play();if(p&&p.catch)p.catch(()=>{})}catch(e){}}
 let wl=null;
 async function wake(){try{if(!wl||wl.released)wl=await navigator.wakeLock?.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
@@ -284,20 +292,22 @@ function commit(){save();renderHost();sendAll()}
 /* ações */
 function tirarCarta(){const sq=BOARD[S.teams[S.turn].pos];S.cat=sq.cat;S.allPlay=sq.tj;S.card=drawCard();S.cardId++;S.phase='carta';commit()}
 function trocarCarta(){S.card=drawCard();S.cardId++;commit()}
-function comecarTempo(){S.timerEnd=Date.now()+S.secs*1000;S.phase='tempo';lastSec=null;beep(880,.2);commit()}
+function comecarTempo(){S.timerEnd=Date.now()+S.secs*1000;S.phase='tempo';lastSec=null;play('tick');commit()}
 function errou(){S.turn=(S.turn+1)%S.teams.length;S.phase='vez';S.card=null;S.allPlay=false;commit()}
 async function acertou(k){
   if(busy)return;busy=true;
   const t=S.teams[k];
-  if(t.pos===LAST){S.winner=k;S.phase='fim';S.card=null;commit();fanfare();busy=false;return}
+  if(t.pos===LAST){S.winner=k;S.phase='fim';S.card=null;commit();play('vitoria');busy=false;return}
+  const fin=1+Math.floor(Math.random()*6),steps=Math.min(fin,LAST-t.pos);
+  _sndUnlocked=true;play('jogada'+Math.max(1,steps));
   S.turn=k;S.phase='rolando';S.card=null;S.allPlay=false;S.die=1;commit();
-  for(let j=0;j<14;j++){S.die=1+Math.floor(Math.random()*6);const d=$('#die');if(d){d.classList.add('roll');d.innerHTML=diceInner(S.die)}diceClack();if(Math.random()<.5)setTimeout(diceClack,25);await sleep(60+j*7)}
-  diceLand();const dd=$('#die');if(dd)dd.classList.remove('roll');
+  for(let j=0;j<14;j++){S.die=j===13?fin:1+Math.floor(Math.random()*6);const d=$('#die');if(d){d.classList.add('roll');d.innerHTML=diceInner(S.die)}await sleep(60+j*7)}
+  const dd=$('#die');if(dd)dd.classList.remove('roll');
   renderHost();await sleep(600);
   movingTeam=k;
-  for(let s=0;s<S.die&&t.pos<LAST;s++){t.pos++;renderBoard();stepSound(s);await sleep(420)}
+  for(let s=0;s<S.die&&t.pos<LAST;s++){t.pos++;renderBoard();await sleep(420)}
   movingTeam=-1;
-  if(t.pos===LAST)fanfare();
+  if(t.pos===LAST)play('vitoria');
   S.phase='vez';busy=false;commit();
 }
 function toggleQR(){qrOpen=!qrOpen;renderHost()}
@@ -307,8 +317,8 @@ function tick(){
   const rem=S.timerEnd-Date.now();
   const el=$('#timer');if(el)el.innerHTML=timerHTML(rem);
   const sec=Math.ceil(rem/1000);
-  if(sec!==lastSec){lastSec=sec;if(sec<=5&&sec>0)beep(660,.08)}
-  if(rem<=0){S.phase='julgar';beep(330,.8,.4);commit()}
+  if(sec!==lastSec){lastSec=sec;if(sec<=5&&sec>0)play('tick')}
+  if(rem<=0){S.phase='julgar';play('fim');commit()}
 }
 function timerHTML(rem){
   const s=Math.max(0,Math.ceil(rem/1000)),p=Math.max(0,Math.min(100,rem/(S.secs*10)));
@@ -410,7 +420,7 @@ function phone(room,team){
     conn.on('open',()=>{status='ok';draw()});
     conn.on('data',d=>{
       if(!d||d.t!=='state')return;
-      if(d.cardId!==lastCard){lastCard=d.cardId;revealed=false;if(d.card){navigator.vibrate?.([200,100,200]);beep(880,.15)}}
+      if(d.cardId!==lastCard){lastCard=d.cardId;revealed=false;if(d.card){navigator.vibrate?.([200,100,200]);play('carta')}}
       if(d.remaining!=null)localEnd=Date.now()+d.remaining;
       st=d;draw();
     });
