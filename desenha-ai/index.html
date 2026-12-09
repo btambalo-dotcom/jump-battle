@@ -2,7 +2,10 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Desenha Aí">
+<link rel="manifest" href="manifest.json">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0f1736">
 <title>Desenha Aí!</title>
@@ -127,6 +130,8 @@ button:active{transform:scale(.97)}
 .hg{width:70px;height:105px}
 .bar{width:100%}
 @media (orientation:portrait){.board{--s:min(8.4vw,7.6vh)}}
+.fsbtn{position:fixed;top:10px;right:10px;z-index:8;background:rgba(255,255,255,.15);padding:10px 14px;font-size:15px}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 </style>
 </head>
 <body>
@@ -200,7 +205,7 @@ function setupScreen(){
     <div id="names">${PRESETS.slice(0,n).map((p,i)=>`<input style="--tc:${p.color}" data-i="${i}" value="${esc(names[i])}" maxlength="18">`).join('')}</div>
     <p><b>Tempo da ampulheta</b></p>
     <div class="seg">${[60,90,120].map(k=>`<button class="${k===secs?'on':''}" data-s="${k}">${k}s</button>`).join('')}</div>
-    <button class="big go" id="start">Começar jogo</button></div>`;
+    <button class="big go" id="start">Começar jogo</button><button class="big" onclick="toggleFS()">⛶ Tela cheia</button></div>`;
     app.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{grab();n=+b.dataset.n;draw()});
     app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{grab();secs=+b.dataset.s;draw()});
     $('#start').onclick=()=>{grab();start(n,secs,names)};
@@ -343,7 +348,7 @@ function panelHTML(){
     }
   }
   return `<div class="logo">Desenha Aí!</div>${teams}${mid}${btns}
-  <div class="tools"><button onclick="toggleQR()">📱 Conectar celulares</button><button onclick="novoJogo()">↺ Novo jogo</button></div>
+  <div class="tools"><button onclick="toggleQR()">📱 Conectar celulares</button><button onclick="novoJogo()">↺ Novo jogo</button></div><button class="big" style="font-size:15px;padding:10px;margin-top:0" onclick="toggleFS()">⛶ Tela cheia</button>
   <div class="net">${typeof Peer==='undefined'?'⚠️ Sem internet/bloqueado: abra pelo link do site':netOk?'🟢 Tabuleiro online':'🔴 Conectando o tabuleiro…'}</div>`;
 }
 function joinUrl(i){return location.origin+location.pathname+'?sala='+encodeURIComponent(S.room)+'&time='+i}
@@ -420,6 +425,17 @@ function phone(room,team){
   }
   draw();connect();
 }
+
+function isFS(){return !!(document.fullscreenElement||document.webkitFullscreenElement)||navigator.standalone||matchMedia('(display-mode: fullscreen),(display-mode: standalone)').matches}
+function toggleFS(){
+  const d=document,el=d.documentElement;
+  if(d.fullscreenElement||d.webkitFullscreenElement){(d.exitFullscreen||d.webkitExitFullscreen).call(d);return}
+  const f=el.requestFullscreen||el.webkitRequestFullscreen;
+  if(f){try{const r=f.call(el);if(r&&r.catch)r.catch(()=>fsHelp())}catch(e){fsHelp()}}else fsHelp();
+}
+function fsHelp(){alert('Para tela cheia no iPad:\n\n1. Toque no botão Compartilhar (quadrado com seta) do Safari\n2. Escolha "Adicionar à Tela de Início"\n3. Abra o jogo pelo ícone "Desenha Aí" — ele abre em tela cheia.')}
+function fsButton(){if(new URLSearchParams(location.search).get('sala'))return;let b=document.getElementById('fsb');if(!b){b=document.createElement('button');b.id='fsb';b.className='fsbtn';b.onclick=toggleFS;document.body.appendChild(b)}b.textContent=(document.fullscreenElement||document.webkitFullscreenElement)?'⤡ Sair da tela cheia':'⛶ Tela cheia';b.style.display=(navigator.standalone||matchMedia('(display-mode: fullscreen),(display-mode: standalone)').matches)?'none':''}
+document.addEventListener('fullscreenchange',fsButton);document.addEventListener('webkitfullscreenchange',fsButton);
 if(params.get('sala')) phone(params.get('sala'),+params.get('time')||0); else host();
 </script>
 </body>
