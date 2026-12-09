@@ -180,10 +180,16 @@ const rid=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>'abcdefghjkmn
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 
 let actx;
-function beep(f=880,d=.15,v=.3){try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=f;o.connect(g);g.connect(actx.destination);g.gain.setValueAtTime(v,actx.currentTime);g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+d);o.start();o.stop(actx.currentTime+d)}catch(e){}}
+function beep(f=880,d=.15,v=.3){try{ac();const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=f;o.connect(g);g.connect(actx.destination);g.gain.setValueAtTime(v,actx.currentTime);g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+d);o.start();o.stop(actx.currentTime+d)}catch(e){}}
 async function fanfare(){for(const f of [523,659,784,1047]){beep(f,.25);await sleep(180)}}
 
-function ac(){actx=actx||new(window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();return actx}
+function ac(){if(!actx){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}actx=new(window.AudioContext||window.webkitAudioContext)()}if(actx.state!=='running')actx.resume();return actx}
+let _unlocked=false;
+function unlockAudio(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+  try{const a=ac(),b=a.createBuffer(1,1,22050),s=a.createBufferSource();s.buffer=b;s.connect(a.destination);s.start(0);a.resume()}catch(e){}
+  if(!_unlocked){_unlocked=true;try{const el=new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=');el.playsInline=true;el.play().catch(()=>{})}catch(e){}}}
+['touchstart','touchend','pointerdown','click','keydown'].forEach(ev=>document.addEventListener(ev,unlockAudio,{passive:true,capture:true}));
+function testSound(){unlockAudio();let j=0;const it=setInterval(()=>{diceClack();if(++j>8){clearInterval(it);diceLand();setTimeout(()=>[0,1,2].forEach((s,i)=>setTimeout(()=>stepSound(s),i*300)),300)}},70)}
 let _nb=null;
 function noiseBuf(){const a=ac();if(_nb)return _nb;const b=a.createBuffer(1,a.sampleRate*.5,a.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return _nb=b}
 function noise(dur,freq,q,vol,type='bandpass'){try{const a=ac(),s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain(),t=a.currentTime;s.buffer=noiseBuf();f.type=type;f.frequency.value=freq;f.Q.value=q;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);s.connect(f);f.connect(g);g.connect(a.destination);s.start(t);s.stop(t+dur+.02)}catch(e){}}
@@ -195,7 +201,7 @@ var movingTeam=-1;
 let wl=null;
 async function wake(){try{if(!wl||wl.released)wl=await navigator.wakeLock?.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
-document.addEventListener('click',()=>{wake();if(actx&&actx.state==='suspended')actx.resume()},{passive:true});
+document.addEventListener('click',()=>wake(),{passive:true});
 
 const params=new URLSearchParams(location.search);
 
@@ -223,7 +229,7 @@ function setupScreen(){
     <div id="names">${PRESETS.slice(0,n).map((p,i)=>`<input style="--tc:${p.color}" data-i="${i}" value="${esc(names[i])}" maxlength="18">`).join('')}</div>
     <p><b>Tempo da ampulheta</b></p>
     <div class="seg">${[60,90,120].map(k=>`<button class="${k===secs?'on':''}" data-s="${k}">${k}s</button>`).join('')}</div>
-    <button class="big go" id="start">Começar jogo</button><button class="big" onclick="toggleFS()">⛶ Tela cheia</button></div>`;
+    <button class="big go" id="start">Começar jogo</button><button class="big" onclick="toggleFS()">⛶ Tela cheia</button><button class="big" style="font-size:15px;padding:10px;margin-top:0" onclick="testSound()">🔊 Testar som</button></div>`;
     app.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{grab();n=+b.dataset.n;draw()});
     app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{grab();secs=+b.dataset.s;draw()});
     $('#start').onclick=()=>{grab();start(n,secs,names)};
@@ -371,7 +377,7 @@ function panelHTML(){
     }
   }
   return `<div class="logo">Desenha Aí!</div>${teams}${mid}${btns}
-  ${legendHTML()}<div class="tools"><button onclick="toggleQR()">📱 Conectar celulares</button><button onclick="novoJogo()">↺ Novo jogo</button></div><button class="big" style="font-size:15px;padding:10px;margin-top:0" onclick="toggleFS()">⛶ Tela cheia</button>
+  ${legendHTML()}<div class="tools"><button onclick="toggleQR()">📱 Conectar celulares</button><button onclick="novoJogo()">↺ Novo jogo</button></div><button class="big" style="font-size:15px;padding:10px;margin-top:0" onclick="toggleFS()">⛶ Tela cheia</button><button class="big" style="font-size:15px;padding:10px;margin-top:0" onclick="testSound()">🔊 Testar som</button>
   <div class="net">${typeof Peer==='undefined'?'⚠️ Sem internet/bloqueado: abra pelo link do site':netOk?'🟢 Tabuleiro online':'🔴 Conectando o tabuleiro…'}</div>`;
 }
 function joinUrl(i){return location.origin+location.pathname+'?sala='+encodeURIComponent(S.room)+'&time='+i}
