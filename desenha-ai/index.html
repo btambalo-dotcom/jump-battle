@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f1736">
+<title>Desenha Aí!</title>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#0f1736;color:#fff;font-family:-apple-system,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
+button{font:inherit;cursor:pointer;border:0;border-radius:14px;padding:12px 16px;background:#2a3a73;color:#fff;font-weight:700}
+button:active{transform:scale(.97)}
+.big{width:100%;font-size:20px;padding:16px;margin-top:10px}
+.go{background:#27ae60}.no{background:#c0392b}.warnb{background:#e67e22}
+.logo{font-size:44px;font-weight:900;margin:0 0 6px;letter-spacing:-1px;background:linear-gradient(90deg,#f5c518,#f2994a,#eb5757,#9b51e0,#2f80ed);-webkit-background-clip:text;background-clip:text;color:transparent}
+.small{opacity:.7;font-size:14px}
+/* setup */
+.setup{max-width:520px;margin:0 auto;padding:30px 20px;text-align:center}
+.seg{display:flex;gap:8px;justify-content:center;margin-bottom:14px}
+.seg button{flex:1;font-size:20px;background:#1d2a57}
+.seg button.on{background:#2f80ed}
+.setup input{width:100%;font-size:18px;padding:12px;border-radius:12px;border:3px solid var(--tc);margin:5px 0;background:#18234a;color:#fff}
+/* host */
+.host{display:flex;height:100vh;height:100dvh}
+.board{flex:1;display:grid;grid-template-columns:repeat(10,1fr);grid-template-rows:repeat(6,1fr);gap:6px;padding:12px;min-width:0}
+.sq{background:var(--c);border-radius:12px;position:relative;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 -5px rgba(0,0,0,.22);min-height:0}
+.sq b{font-size:min(3.6vw,6vh);font-weight:900;text-shadow:0 2px 0 rgba(0,0,0,.3)}
+.sq .num{position:absolute;top:3px;left:6px;font-size:11px;font-weight:800;opacity:.9}
+.sq.tj{outline:3px dashed #fff;outline-offset:-6px}
+.sq .star{position:absolute;bottom:2px;font-size:9px;font-weight:900;letter-spacing:.5px}
+.sq.end{background:repeating-conic-gradient(#111 0 25%,#fff 0 50%) 0 0/20px 20px}
+.sq.end b{color:#fff;background:#111;padding:0 8px;border-radius:8px}
+.sq.start{background:linear-gradient(135deg,#f5c518,#f2994a)}
+.pawns{position:absolute;left:2px;right:2px;bottom:12px;display:flex;flex-wrap:wrap;gap:3px;justify-content:center}
+.pawn{width:min(2vw,3.4vh);height:min(2vw,3.4vh);min-width:14px;min-height:14px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 4px rgba(0,0,0,.5)}
+.pawn.cur{animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.35)}}
+.panel{width:310px;flex-shrink:0;background:#131d45;padding:14px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+.panel .logo{font-size:30px;text-align:center}
+.teams{display:flex;flex-direction:column;gap:6px}
+.team{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;background:#1b275a;border:3px solid transparent}
+.team.cur{border-color:var(--tc);background:#24336f}
+.dot{width:18px;height:18px;border-radius:50%;background:var(--tc);border:2px solid #fff;flex-shrink:0}
+.team .nm{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.team .ps{font-size:13px;opacity:.8}
+.vez{font-size:20px;text-align:center;padding:8px;border-radius:12px;background:var(--tc);text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.catbig{display:flex;align-items:center;gap:12px;background:var(--c);border-radius:14px;padding:10px 14px}
+.catbig b{font-size:46px;line-height:1;font-weight:900}
+.catbig span{font-size:18px;font-weight:800}
+.tjbig{text-align:center;font-weight:900;font-size:18px;background:#fff;color:#0f1736;border-radius:12px;padding:8px}
+.hint{text-align:center;font-size:15px;opacity:.85}
+.die{font-size:90px;line-height:1;text-align:center}
+.timer{text-align:center}
+.timer .s{font-size:64px;font-weight:900;font-variant-numeric:tabular-nums}
+.timer .s.low{color:#ff6b6b}
+.bar{height:12px;border-radius:6px;background:#0b1230;overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#eb5757,#f5c518,#27ae60)}
+.row2{display:flex;gap:8px}.row2 button{flex:1}
+.tools{margin-top:auto;display:flex;gap:8px}.tools button{flex:1;font-size:14px;background:#1d2a57}
+.net{font-size:12px;text-align:center;opacity:.7}
+.winner{font-size:30px;font-weight:900;text-align:center;padding:20px 0}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:9;padding:20px}
+.mbox{background:#131d45;border-radius:20px;padding:20px;max-width:960px;width:100%;text-align:center;max-height:100%;overflow:auto}
+.qrs{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin:10px 0}
+.qr{background:#fff;color:#111;border-radius:16px;padding:12px;width:200px;border:6px solid var(--tc)}
+.qr h3{margin:0 0 6px}.qr svg{width:100%;height:auto}
+.qr .st{font-weight:700;font-size:14px}
+@media (orientation:portrait){.host{flex-direction:column}.board{flex:none;height:55vh}.panel{width:auto;flex:1}}
+/* phone */
+.phone{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+.phead{padding:14px 18px;font-size:22px;font-weight:900;display:flex;justify-content:space-between;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.warn{background:#e67e22;text-align:center;padding:6px;font-weight:700}
+.pbody{flex:1;display:flex;flex-direction:column;padding:16px;gap:12px;justify-content:center}
+.wait{text-align:center;font-size:20px}
+.spin{width:50px;height:50px;border:6px solid #2a3a73;border-top-color:#f5c518;border-radius:50%;margin:0 auto;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.turnt{text-align:center;font-size:32px;font-weight:900}
+.catline{text-align:center;background:var(--c);border-radius:12px;padding:10px;font-size:18px}
+.reveal{min-height:260px;font-size:24px;background:repeating-linear-gradient(45deg,#2a3a73 0 20px,#24336a 20px 40px);border:4px dashed #fff}
+.reveal small{font-size:15px;opacity:.8}
+.card{background:#fff;color:#111;border-radius:18px;padding:8px;display:flex;flex-direction:column;gap:6px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.card .row{display:flex;align-items:center;gap:10px;padding:8px;border-radius:10px;opacity:.45}
+.card .row b{background:var(--c);color:#fff;width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0}
+.card .row span{font-size:20px;font-weight:700}
+.card .row.hi{opacity:1;background:var(--c);color:#fff}
+.card .row.hi b{background:#fff;color:var(--c)}
+.card .row.hi span{font-size:28px;font-weight:900}
+.ptimer{text-align:center;font-size:44px;font-weight:900;font-variant-numeric:tabular-nums}
+.ptimer.low{color:#ff6b6b}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const CATS={
+  P:{n:'Pessoa, lugar ou animal',c:'#e0a800'},
+  O:{n:'Objeto',c:'#2f80ed'},
+  A:{n:'Ação',c:'#f2771a'},
+  D:{n:'Difícil',c:'#219653'},
+  L:{n:'Lazer',c:'#d63b3b'},
+  M:{n:'Mix',c:'#8e44ad'}
+};
+const ORDER='POADLM';
+const WORDS={
+P:`cachorro,gato,elefante,girafa,leão,macaco,pinguim,tubarão,cobra,borboleta,galinha,vaca,cavalo,coelho,tartaruga,jacaré,polvo,baleia,abelha,aranha,coruja,papagaio,sapo,porco,ovelha,zebra,canguru,dinossauro,Papai Noel,bombeiro,médico,professora,palhaço,pirata,astronauta,policial,cozinheiro,dentista,princesa,rei,bebê,vovó,fantasma,sereia,praia,escola,hospital,igreja,aeroporto,fazenda,castelo,floresta,deserto,Polo Norte,supermercado,parque,cinema,montanha,ilha,zoológico,padaria,caracol,formiga,flamingo,camelo,urso,lobo,rato,peixe,pato,mecânico,cabeleireira,carteiro,jogador de futebol,bailarina,cowboy,ninja,mergulhador,Egito,Rio de Janeiro`,
+O:`cadeira,mesa,guarda-chuva,tesoura,óculos,relógio,celular,televisão,geladeira,cama,escova de dentes,chave,lâmpada,vela,bicicleta,carro,avião,navio,tênis,chapéu,mochila,lápis,livro,copo,garfo,panela,ventilador,violão,bola,balão,presente,coroa,espelho,escada,martelo,computador,fone de ouvido,controle remoto,sofá,porta,janela,travesseiro,meia,cinto,anel,bolsa,câmera,pipa,microfone,foguete,trem,helicóptero,sorvete,pizza,bolo,banana,hambúrguer,pipoca,cenoura,ovo,abacaxi,régua,borracha,cadeado,vassoura,balde,mangueira,tambor,trombeta,cachecol,luva,secador de cabelo,liquidificador,micro-ondas,impressora,ônibus,moto,caminhão,barco,patinete`,
+A:`correr,pular,nadar,dormir,chorar,rir,dançar,cantar,cozinhar,escovar os dentes,tomar banho,pescar,voar,escrever,ler,desenhar,dirigir,empurrar,puxar,abraçar,espirrar,bocejar,cair,escalar,cavar,pintar,varrer,lavar louça,tirar foto,fazer compras,chutar,arremessar,assobiar,mergulhar,surfar,patinar,andar de bicicleta,tropeçar,acordar,sonhar,gritar,cochichar,rezar,aplaudir,pentear o cabelo,passar roupa,plantar,regar as plantas,cortar o cabelo,costurar,abrir presente,apagar as velas,esconder,procurar,fugir,empinar pipa,pular corda,dar tchau,tossir,soprar,beber,comer,mastigar,engolir,tremer de frio,suar,levantar peso,remar,serrar,martelar,amarrar o sapato,vestir,tirar a roupa,lavar o carro,fazer careta,piscar,coçar,ligar,desligar`,
+D:`amor,saudade,tempo,preguiça,ciúme,sorte,azar,inverno,verão,eletricidade,internet,gravidade,sonho,pesadelo,vergonha,medo,coragem,liberdade,paz,eco,sombra,reflexo,arco-íris,terremoto,vulcão,aniversário,casamento,Natal,Páscoa,Ano Novo,fome,sede,frio,calor,silêncio,barulho,música,wi-fi,senha,segredo,mentira,verdade,promessa,amizade,família,dinheiro,férias,fim de semana,trânsito,fila,promoção,gêmeos,infinito,metade,fuso horário,lua de mel,vírus,ideia,memória,esquecimento,velocidade,energia solar,reciclagem,cansaço,alegria,tristeza,raiva,surpresa,paciência,pressa,gelo derretendo,luz,escuridão,altura,peso,distância,juventude,velhice`,
+L:`futebol,basquete,vôlei,natação,golfe,boliche,xadrez,dominó,videogame,teatro,circo,montanha-russa,roda-gigante,carrossel,piquenique,churrasco,acampamento,pescaria,karaokê,show,festa junina,carnaval,piscina,parque aquático,esconde-esconde,pega-pega,amarelinha,quebra-cabeça,baralho,bingo,pebolim,sinuca,ping-pong,skate,surfe,balé,capoeira,judô,karatê,boxe,corrida,maratona,ciclismo,Olimpíadas,Copa do Mundo,Super Bowl,beisebol,hóquei,esqui,snowboard,trilha,yoga,academia,desenho animado,novela,festa do pijama,parque de diversões,batata quente,cama elástica,tobogã,cabo de guerra,dança das cadeiras,pintura,fotografia,jardinagem,leitura,tênis de mesa,paraquedismo,caça ao tesouro,tirolesa,passeio de barco,cruzeiro,fogos de artifício,festa de aniversário,mágica,patinação no gelo`,
+M:`unicórnio,robô,pirâmide,ovo de Páscoa,cavalo-marinho,lanterna,chuva,neve,nuvem,sol,lua,estrela,raio,tornado,cachoeira,ponte,farol,semáforo,ambulância,pão de queijo,brigadeiro,feijoada,coxinha,açaí,café,chocolate,mágico,super-herói,vampiro,zumbi,bruxa,dragão,alienígena,disco voador,tesouro,mapa do tesouro,labirinto,boneco de neve,rena,duende,anjo,coração partido,selfie,emoji,careta,soluço,cócegas,bigode,barba,tatuagem,careca,ninho,arco e flecha,castelo de areia,arco-íris,teia de aranha,pegada,fantasia,pijama,banheira,chuveiro,arroto,ronco,sombrinha de praia,coqueiro,cacto,girassol,rosa,maçã,melancia,uva,limonada,cachorro-quente,espaguete,sushi,panqueca,algodão-doce,pirulito`
+};
+for(const k in WORDS) WORDS[k]=WORDS[k].split(',').map(s=>s.trim()).filter(Boolean);
+
+const N=60, LAST=N-1;
+const BOARD=[...Array(N)].map((_,i)=>({i,cat:ORDER[i%6],tj:i>0&&i<LAST&&i%5===0}));
+const PRESETS=[{name:'Time Azul',color:'#1565c0'},{name:'Time Vermelho',color:'#c62828'},{name:'Time Verde',color:'#2e7d32'},{name:'Time Rosa',color:'#d81b9a'}];
+const DICE=['⚀','⚁','⚂','⚃','⚄','⚅'];
+const app=document.getElementById('app');
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const rid=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('');
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+
+let actx;
+function beep(f=880,d=.15,v=.3){try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=f;o.connect(g);g.connect(actx.destination);g.gain.setValueAtTime(v,actx.currentTime);g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+d);o.start();o.stop(actx.currentTime+d)}catch(e){}}
+async function fanfare(){for(const f of [523,659,784,1047]){beep(f,.25);await sleep(180)}}
+let wl=null;
+async function wake(){try{if(!wl||wl.released)wl=await navigator.wakeLock?.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
+document.addEventListener('click',()=>{wake();if(actx&&actx.state==='suspended')actx.resume()},{passive:true});
+
+const params=new URLSearchParams(location.search);
+if(params.get('sala')) phone(params.get('sala'),+params.get('time')||0); else host();
+
+/* ================= TABULEIRO (iPad) ================= */
+var S=null, peer=null, conns={}, netOk=false, qrOpen=false, busy=false, lastSec=null;
+function save(){try{localStorage.setItem('desenhaai',JSON.stringify(S))}catch(e){}}
+function load(){try{return JSON.parse(localStorage.getItem('desenhaai'))}catch(e){return null}}
+
+function host(){
+  S=load();
+  if(!S) return setupScreen();
+  if(S.phase==='rolando') S.phase='vez';
+  startPeer(); renderHost();
+  setInterval(tick,200);
+}
+
+function setupScreen(){
+  let n=S?.teams?.length||2, secs=S?.secs||60;
+  let names=PRESETS.map((p,i)=>S?.teams?.[i]?.name||p.name);
+  const draw=()=>{
+    app.innerHTML=`<div class="setup"><h1 class="logo">Desenha Aí!</h1>
+    <p class="small">Desenhe, adivinhe e chegue primeiro! iPad = tabuleiro · 1 celular por time = cartas</p>
+    <p><b>Quantos times?</b></p>
+    <div class="seg">${[2,3,4].map(k=>`<button class="${k===n?'on':''}" data-n="${k}">${k}</button>`).join('')}</div>
+    <div id="names">${PRESETS.slice(0,n).map((p,i)=>`<input style="--tc:${p.color}" data-i="${i}" value="${esc(names[i])}" maxlength="18">`).join('')}</div>
+    <p><b>Tempo da ampulheta</b></p>
+    <div class="seg">${[60,90,120].map(k=>`<button class="${k===secs?'on':''}" data-s="${k}">${k}s</button>`).join('')}</div>
+    <button class="big go" id="start">Começar jogo</button></div>`;
+    app.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{grab();n=+b.dataset.n;draw()});
+    app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{grab();secs=+b.dataset.s;draw()});
+    $('#start').onclick=()=>{grab();start(n,secs,names)};
+  };
+  const grab=()=>app.querySelectorAll('#names input').forEach(inp=>names[+inp.dataset.i]=inp.value.trim()||PRESETS[+inp.dataset.i].name);
+  draw();
+}
+
+function start(n,secs,names){
+  const keepRoom=S?.room;
+  S={room:keepRoom||('desenhaai-'+rid(8)),secs,
+    teams:PRESETS.slice(0,n).map((p,i)=>({name:names[i],color:p.color,pos:0})),
+    turn:0,phase:'vez',card:null,cardId:0,cat:'P',allPlay:false,timerEnd:0,die:null,winner:null,
+    deck:Object.fromEntries(ORDER.split('').map(k=>[k,shuffle(WORDS[k])]))};
+  save();
+  if(!peer||peer.destroyed||peer.id!==S.room) startPeer();
+  qrOpen=true; renderHost(); sendAll();
+  if(!window._tick){window._tick=setInterval(tick,200)}
+}
+function novoJogo(){if(confirm('Começar um jogo novo?')){setupScreen()}}
+
+function draw1(k){if(!S.deck[k]||!S.deck[k].length)S.deck[k]=shuffle(WORDS[k]);return S.deck[k].pop()}
+function drawCard(){const c={};for(const k of ORDER)c[k]=draw1(k);return c}
+
+function startPeer(){
+  if(typeof Peer==='undefined'){netOk=false;setTimeout(startPeer,3000);return}
+  try{peer&&peer.destroy()}catch(e){}
+  netOk=false;
+  peer=new Peer(S.room);
+  peer.on('open',()=>{netOk=true;renderHost();});
+  peer.on('connection',c=>{
+    c.on('open',()=>{const t=+c.metadata?.team;if(conns[t]&&conns[t]!==c){try{conns[t].close()}catch(e){}}conns[t]=c;send(t);renderHost();});
+    c.on('close',()=>{const t=+c.metadata?.team;if(conns[t]===c)delete conns[t];renderHost();});
+    c.on('data',d=>{if(d&&d.t==='ping')send(+c.metadata?.team)});
+  });
+  peer.on('disconnected',()=>{netOk=false;renderHost();setTimeout(()=>{try{if(!peer.destroyed)peer.reconnect()}catch(e){}},1500)});
+  peer.on('error',e=>{netOk=false;renderHost();
+    if(['unavailable-id','network','server-error','socket-error','socket-closed'].includes(e.type))setTimeout(startPeer,e.type==='unavailable-id'?5000:3000);});
+}
+function viewFor(i){
+  const t=S.teams[i],cur=S.teams[S.turn];
+  const show=S.card&&['carta','tempo','julgar'].includes(S.phase)&&(S.allPlay||S.turn===i);
+  return{t:'state',name:t.name,color:t.color,pos:t.pos,phase:S.phase,myTurn:S.turn===i,turnName:cur.name,turnColor:cur.color,
+    allPlay:S.allPlay,cat:S.cat,card:show?S.card:null,cardId:S.cardId,
+    remaining:S.phase==='tempo'?Math.max(0,S.timerEnd-Date.now()):null,
+    winner:S.phase==='fim'?S.teams[S.winner].name:null};
+}
+function send(i){const c=conns[i];if(c&&c.open){try{c.send(viewFor(i))}catch(e){}}}
+function sendAll(){S.teams.forEach((_,i)=>send(i))}
+function commit(){save();renderHost();sendAll()}
+
+/* ações */
+function tirarCarta(){const sq=BOARD[S.teams[S.turn].pos];S.cat=sq.cat;S.allPlay=sq.tj;S.card=drawCard();S.cardId++;S.phase='carta';commit()}
+function trocarCarta(){S.card=drawCard();S.cardId++;commit()}
+function comecarTempo(){S.timerEnd=Date.now()+S.secs*1000;S.phase='tempo';lastSec=null;beep(880,.2);commit()}
+function errou(){S.turn=(S.turn+1)%S.teams.length;S.phase='vez';S.card=null;S.allPlay=false;commit()}
+async function acertou(k){
+  if(busy)return;busy=true;
+  const t=S.teams[k];
+  if(t.pos===LAST){S.winner=k;S.phase='fim';S.card=null;commit();fanfare();busy=false;return}
+  S.turn=k;S.phase='rolando';S.card=null;S.allPlay=false;S.die=1;commit();
+  for(let j=0;j<14;j++){S.die=1+Math.floor(Math.random()*6);const d=$('#die');if(d)d.textContent=DICE[S.die-1];beep(250+j*25,.03,.15);await sleep(60+j*6)}
+  renderHost();await sleep(600);
+  for(let s=0;s<S.die&&t.pos<LAST;s++){t.pos++;renderBoard();beep(520,.06,.2);await sleep(300)}
+  if(t.pos===LAST)fanfare();
+  S.phase='vez';busy=false;commit();
+}
+function toggleQR(){qrOpen=!qrOpen;renderHost()}
+
+function tick(){
+  if(!S||S.phase!=='tempo')return;
+  const rem=S.timerEnd-Date.now();
+  const el=$('#timer');if(el)el.innerHTML=timerHTML(rem);
+  const sec=Math.ceil(rem/1000);
+  if(sec!==lastSec){lastSec=sec;if(sec<=5&&sec>0)beep(660,.08)}
+  if(rem<=0){S.phase='julgar';beep(330,.8,.4);commit()}
+}
+function timerHTML(rem){
+  const s=Math.max(0,Math.ceil(rem/1000)),p=Math.max(0,Math.min(100,rem/(S.secs*10)));
+  return `<div class="s ${s<=10?'low':''}">⏳ ${s}</div><div class="bar"><i style="width:${p}%"></i></div>`;
+}
+
+function boardHTML(){
+  let cells='';
+  for(let r=0;r<6;r++)for(let c=0;c<10;c++){
+    const i=r*10+(r%2?9-c:c),sq=BOARD[i];
+    const pawns=S.teams.map((t,k)=>t.pos===i?`<span class="pawn ${S.turn===k&&S.phase!=='fim'?'cur':''}" style="background:${t.color}"></span>`:'').join('');
+    const cls=['sq',sq.tj?'tj':'',i===LAST?'end':'',i===0?'start':''].join(' ');
+    const lbl=i===0?'INÍCIO':i===LAST?'🏁 CHEGADA':i;
+    cells+=`<div class="${cls}" style="grid-row:${r+1};grid-column:${c+1};--c:${CATS[sq.cat].c}"><span class="num">${lbl}</span><b>${sq.cat}</b>${sq.tj?'<span class="star">★ TODOS JOGAM</span>':''}<div class="pawns">${pawns}</div></div>`;
+  }
+  return `<div class="board" id="board">${cells}</div>`;
+}
+function renderBoard(){const b=$('#board');if(b)b.outerHTML=boardHTML()}
+
+function panelHTML(){
+  const cur=S.teams[S.turn],sq=BOARD[cur.pos];
+  const teams=`<div class="teams">${S.teams.map((t,i)=>`<div class="team ${i===S.turn&&S.phase!=='fim'?'cur':''}" style="--tc:${t.color}"><span class="dot"></span><span class="nm">${esc(t.name)}</span><span class="ps">${t.pos===LAST?'🏁':'casa '+t.pos}</span><span title="celular">${conns[i]?'📱':'⚠️'}</span></div>`).join('')}</div>`;
+  let mid='',btns='';
+  if(S.phase==='fim'){
+    mid=`<div class="winner">🏆<br>${esc(S.teams[S.winner].name)}<br>venceu!</div>`;
+    btns=`<button class="big go" onclick="setupScreen()">Jogar de novo</button>`;
+  }else{
+    const cat=S.phase==='vez'||S.phase==='rolando'?sq.cat:S.cat;
+    const tj=S.phase==='vez'?sq.tj:S.allPlay;
+    mid=`<div class="vez" style="--tc:${cur.color}">Vez do <b>${esc(cur.name)}</b></div>
+    <div class="catbig" style="--c:${CATS[cat].c}"><b>${cat}</b><span>${CATS[cat].n}</span></div>
+    ${tj?'<div class="tjbig">★ TODOS JOGAM ★</div>':''}
+    ${cur.pos===LAST&&S.phase!=='rolando'?'<div class="tjbig">🏁 Acertem para vencer!</div>':''}`;
+    if(S.phase==='vez'){
+      const off=tj?S.teams.some((_,i)=>!conns[i]):!conns[S.turn];
+      mid+=off?`<div class="hint">⚠️ Tem celular desconectado — toque em “Conectar celulares”.</div>`:'';
+      btns=`<button class="big go" onclick="tirarCarta()">🃏 Tirar carta</button>`;
+    }else if(S.phase==='carta'){
+      mid+=`<div class="hint">${S.allPlay?'A carta foi para <b>todos</b> os celulares. Um desenhista de cada time!':'A carta está no celular do time. O desenhista olha a palavra da categoria.'}</div>`;
+      btns=`<button class="big go" onclick="comecarTempo()">▶ Virar ampulheta</button><button class="big" onclick="trocarCarta()">🔄 Trocar carta</button>`;
+    }else if(S.phase==='tempo'||S.phase==='julgar'){
+      mid+=`<div class="timer" id="timer">${S.phase==='tempo'?timerHTML(S.timerEnd-Date.now()):'<div class="s low">⌛ Acabou!</div>'}</div>`;
+      btns=S.allPlay
+        ?S.teams.map((t,i)=>`<button class="big" style="background:${t.color}" onclick="acertou(${i})">✔ ${esc(t.name)} acertou</button>`).join('')+`<button class="big no" onclick="errou()">✖ Ninguém acertou</button>`
+        :`<div class="row2"><button class="big go" onclick="acertou(${S.turn})">✔ Acertou</button><button class="big no" onclick="errou()">✖ Errou</button></div>`;
+    }else if(S.phase==='rolando'){
+      mid+=`<div class="die" id="die">${DICE[(S.die||1)-1]}</div><div class="hint">Andando…</div>`;
+    }
+  }
+  return `<div class="logo">Desenha Aí!</div>${teams}${mid}${btns}
+  <div class="tools"><button onclick="toggleQR()">📱 Conectar celulares</button><button onclick="novoJogo()">↺ Novo jogo</button></div>
+  <div class="net">${typeof Peer==='undefined'?'⚠️ Sem internet/bloqueado: abra pelo link do site':netOk?'🟢 Tabuleiro online':'🔴 Conectando o tabuleiro…'}</div>`;
+}
+function joinUrl(i){return location.origin+location.pathname+'?sala='+encodeURIComponent(S.room)+'&time='+i}
+function qrHTML(){
+  return `<div class="modal" onclick="if(event.target===this)toggleQR()"><div class="mbox"><h2 style="margin:0">📱 Um celular por time</h2>
+  <p class="small">Aponte a câmera do celular para o QR do seu time e abra o link.</p>
+  <div class="qrs">${S.teams.map((t,i)=>{let svg='';try{const q=qrcode(0,'M');q.addData(joinUrl(i));q.make();svg=q.createSvgTag({cellSize:5,margin:2,scalable:true})}catch(e){svg='<p>QR indisponível</p>'}
+    return `<div class="qr" style="--tc:${t.color}"><h3>${esc(t.name)}</h3>${svg}<div class="st">${conns[i]?'✅ Conectado':'⏳ Aguardando'}</div></div>`}).join('')}</div>
+  <button class="big go" onclick="toggleQR()">Pronto</button></div></div>`;
+}
+function renderHost(){
+  if(!S||!S.teams)return;
+  app.innerHTML=`<div class="host">${boardHTML()}<aside class="panel">${panelHTML()}</aside></div>${qrOpen?qrHTML():''}`;
+}
+
+/* ================= CELULAR (cartas) ================= */
+function phone(room,team){
+  let peer=null,conn=null,st=null,status='conectando',revealed=false,lastCard=-1,localEnd=0,lastPSec=null;
+  function connect(){
+    if(typeof Peer==='undefined')return;
+    try{peer&&peer.destroy()}catch(e){}
+    peer=new Peer();
+    peer.on('open',openConn);
+    peer.on('error',()=>{status='off';draw()});
+    peer.on('disconnected',()=>{try{peer.reconnect()}catch(e){}});
+  }
+  function openConn(){
+    try{conn&&conn.close()}catch(e){}
+    conn=peer.connect(room,{metadata:{team},reliable:true});
+    conn.on('open',()=>{status='ok';draw()});
+    conn.on('data',d=>{
+      if(!d||d.t!=='state')return;
+      if(d.cardId!==lastCard){lastCard=d.cardId;revealed=false;if(d.card){navigator.vibrate?.([200,100,200]);beep(880,.15)}}
+      if(d.remaining!=null)localEnd=Date.now()+d.remaining;
+      st=d;draw();
+    });
+    conn.on('close',()=>{status='off';draw()});
+  }
+  setInterval(()=>{
+    if(conn&&conn.open)return;
+    if(peer&&peer.open&&!peer.destroyed)openConn();else connect();
+  },4000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!(conn&&conn.open)){if(peer&&peer.open)openConn();else connect()}});
+  window.reveal=()=>{revealed=true;draw()};
+  window.hideCard=()=>{revealed=false;draw()};
+  setInterval(()=>{
+    const el=document.getElementById('ptimer');if(!el||!st||st.phase!=='tempo')return;
+    const s=Math.max(0,Math.ceil((localEnd-Date.now())/1000));
+    el.textContent='⏳ '+s;el.className='ptimer'+(s<=10?' low':'');
+    if(s!==lastPSec){lastPSec=s;if(s===0)navigator.vibrate?.(600)}
+  },250);
+  function draw(){
+    const color=st?.color||PRESETS[team]?.color||'#333';
+    const head=`<div class="phead" style="background:${color}"><span>${esc(st?.name||PRESETS[team]?.name||'Time')}</span><span>${status==='ok'?'🟢':'🔴'}</span></div>`;
+    let body;
+    if(!st){
+      body=`<div class="wait"><div class="spin"></div><p>Conectando ao tabuleiro…</p><p class="small">Deixe o jogo aberto no iPad.</p></div>`;
+    }else if(st.phase==='fim'){
+      body=`<div class="wait"><div style="font-size:80px">🏆</div><p><b>${esc(st.winner)}</b> venceu!</p></div>`;
+    }else if(st.card){
+      const tm=st.phase==='tempo'?`<div class="ptimer" id="ptimer">⏳</div>`:st.phase==='julgar'?`<div class="ptimer low">⌛ Acabou!</div>`:`<div class="hint">Vire a ampulheta no iPad quando estiver pronto</div>`;
+      const card=revealed
+        ?`<div class="card">${ORDER.split('').map(k=>`<div class="row ${k===st.cat?'hi':''}" style="--c:${CATS[k].c}"><b>${k}</b><span>${esc(st.card[k])}</span></div>`).join('')}</div><button class="big" onclick="hideCard()">🙈 Esconder carta</button>`
+        :`<button class="reveal" onclick="reveal()">👆 Toque para ver a carta<br><small>Só o desenhista pode olhar!</small></button>`;
+      body=`<div class="turnt">${st.allPlay?'★ TODOS JOGAM ★':'SUA VEZ!'}</div>
+      <div class="catline" style="--c:${CATS[st.cat].c}">Desenhe a palavra <b>${st.cat}</b> — ${CATS[st.cat].n}</div>${tm}${card}`;
+    }else{
+      const txt={vez:'Esperando tirar a carta…',rolando:'🎲 Rolando o dado…',carta:'O outro time está vendo a carta…',tempo:'O outro time está desenhando!',julgar:'Tempo esgotado!'}[st.phase]||'';
+      body=`<div class="wait"><p>Vez do <b style="color:${st.turnColor}">${esc(st.turnName)}</b></p><p class="small">${txt}</p>
+      ${st.phase==='tempo'?'<div class="ptimer" id="ptimer">⏳</div>':''}
+      <p class="small">Seu time está na ${st.pos===LAST?'🏁 chegada':'casa '+st.pos}</p></div>`;
+    }
+    app.innerHTML=`<div class="phone">${head}${status!=='ok'?'<div class="warn">Reconectando…</div>':''}<div class="pbody">${body}</div></div>`;
+  }
+  draw();connect();
+}
+</script>
+</body>
+</html>
