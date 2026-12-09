@@ -137,6 +137,9 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .legend b{background:var(--c);width:18px;height:18px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0}
 .legend .tjl b{background:#f5b400;color:#7a4a00}
 .panel .tools{margin-top:0}
+.pawn.step{animation:stepHop .4s ease-out}
+@keyframes stepHop{0%{transform:translate(-60%,30%) scale(1)}45%{transform:translate(-25%,-70%) scale(1.25)}100%{transform:translate(0,0) scale(1)}}
+.sq:has(.pawn.step){z-index:5}
 </style>
 </head>
 <body>
@@ -179,6 +182,16 @@ const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(M
 let actx;
 function beep(f=880,d=.15,v=.3){try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=f;o.connect(g);g.connect(actx.destination);g.gain.setValueAtTime(v,actx.currentTime);g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+d);o.start();o.stop(actx.currentTime+d)}catch(e){}}
 async function fanfare(){for(const f of [523,659,784,1047]){beep(f,.25);await sleep(180)}}
+
+function ac(){actx=actx||new(window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();return actx}
+let _nb=null;
+function noiseBuf(){const a=ac();if(_nb)return _nb;const b=a.createBuffer(1,a.sampleRate*.5,a.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return _nb=b}
+function noise(dur,freq,q,vol,type='bandpass'){try{const a=ac(),s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain(),t=a.currentTime;s.buffer=noiseBuf();f.type=type;f.frequency.value=freq;f.Q.value=q;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);s.connect(f);f.connect(g);g.connect(a.destination);s.start(t);s.stop(t+dur+.02)}catch(e){}}
+function tone(f1,f2,dur,vol,type='sine'){try{const a=ac(),o=a.createOscillator(),g=a.createGain(),t=a.currentTime;o.type=type;o.frequency.setValueAtTime(f1,t);o.frequency.exponentialRampToValueAtTime(f2,t+dur);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+dur+.02)}catch(e){}}
+function diceClack(){noise(.04,2200+Math.random()*2500,6,.5);tone(900+Math.random()*700,500,.03,.12,'triangle')}
+function diceLand(){noise(.12,180,1,.8,'lowpass');tone(160,60,.18,.5);setTimeout(()=>{noise(.03,3000,5,.35);tone(1100,700,.03,.1,'triangle')},90)}
+function stepSound(n){tone(520+n*45,380+n*45,.09,.35,'triangle');noise(.025,2500,4,.25)}
+var movingTeam=-1;
 let wl=null;
 async function wake(){try{if(!wl||wl.released)wl=await navigator.wakeLock?.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
@@ -272,9 +285,12 @@ async function acertou(k){
   const t=S.teams[k];
   if(t.pos===LAST){S.winner=k;S.phase='fim';S.card=null;commit();fanfare();busy=false;return}
   S.turn=k;S.phase='rolando';S.card=null;S.allPlay=false;S.die=1;commit();
-  for(let j=0;j<14;j++){S.die=1+Math.floor(Math.random()*6);const d=$('#die');if(d){d.classList.add('roll');d.innerHTML=diceInner(S.die)}beep(250+j*25,.03,.15);await sleep(60+j*6)}
+  for(let j=0;j<14;j++){S.die=1+Math.floor(Math.random()*6);const d=$('#die');if(d){d.classList.add('roll');d.innerHTML=diceInner(S.die)}diceClack();if(Math.random()<.5)setTimeout(diceClack,25);await sleep(60+j*7)}
+  diceLand();const dd=$('#die');if(dd)dd.classList.remove('roll');
   renderHost();await sleep(600);
-  for(let s=0;s<S.die&&t.pos<LAST;s++){t.pos++;renderBoard();beep(520,.06,.2);await sleep(300)}
+  movingTeam=k;
+  for(let s=0;s<S.die&&t.pos<LAST;s++){t.pos++;renderBoard();stepSound(s);await sleep(420)}
+  movingTeam=-1;
   if(t.pos===LAST)fanfare();
   S.phase='vez';busy=false;commit();
 }
@@ -304,7 +320,7 @@ function boardHTML(){
   let cells='';
   BOARD.forEach(sq=>{
     const i=sq.i,p=pts[i];
-    const pawns=S.teams.map((t,k)=>t.pos===i?`<span class="pawn ${S.turn===k&&S.phase!=='fim'?'cur':''}">${pawnSVG(t.color)}</span>`:'').join('');
+    const pawns=S.teams.map((t,k)=>t.pos===i?`<span class="pawn ${movingTeam===k?'step':S.turn===k&&S.phase!=='fim'&&S.phase!=='rolando'?'cur':''}">${pawnSVG(t.color)}</span>`:'').join('');
     const cls=['sq',sq.tj?'tj':'',i===LAST?'end':'',i===0?'start':''].join(' ');
     const inner=i===0?'<b>INÍCIO</b>':i===LAST?'<b>🏆</b>':`<span class="num">${i}</span><b>${sq.cat}</b>`;
     cells+=`<div class="${cls}" style="left:${p.x}%;top:${p.y}%;--c:${CATS[sq.cat].c}">${inner}${sq.tj?'<span class="badge">★</span>':''}<div class="pawns">${pawns}</div></div>`;
