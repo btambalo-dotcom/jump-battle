@@ -12,7 +12,7 @@
 <title>Stop! — Adedanha online</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Nunito:wght@600;800;900&family=Patrick+Hand&display=swap">
-<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <style>
 :root{
@@ -186,8 +186,6 @@ details summary::-webkit-details-marker{display:none}
 <script>
 'use strict';
 /* ============ Config ============ */
-const BROKERS=['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt','wss://test.mosquitto.org:8081/mqtt'];
-const ROOT='stopbt26/';
 const COLORS=['#e63946','#2a9d8f','#f4a261','#6a4c93','#1982c4','#ff7eb6','#8ac926','#ff924c','#4d908e','#c1121f','#3a86ff','#b5838d'];
 const ALL_CATS=['Nome','CEP (Cidade, Estado ou País)','Animal','Cor','Fruta','Objeto','Marca','Comida','Profissão','Minha sogra é...','Filme ou Série','Carro','Parte do corpo','Time de futebol','Cantor(a) ou Banda','Novela','Famoso(a)','Verbo','Esporte','Flor ou Planta','Instrumento musical','Personagem','Desenho animado','Bebida','Coisa de cozinha','Coisa que tem na escola','Brinquedo','Doce ou Sobremesa','Coisa que voa','Palavra em inglês'];
 const PRESETS={
@@ -207,10 +205,10 @@ let PID=LS.get('stop_pid',null);if(!PID){PID=Math.random().toString(36).slice(2,
 let myName=LS.get('stop_name','');
 const qs=new URLSearchParams(location.search);
 let room=(qs.get('sala')||'').toUpperCase().replace(/[^A-Z]/g,'')||null;
-let bIdx=Math.min(BROKERS.length-1,Math.max(0,parseInt(qs.get('b')||'0',10)||0));
+let bIdx=0;
 let isHost=false,S=null;
 let st=null,stRecv=0,lastMsg=0;
-let cli=null,netOk=false;
+let netOk=false;
 const initial=n=>(String(n||'?').trim()[0]||'?').toUpperCase();
 const colorOf=pid=>{const i=st?st.players.findIndex(p=>p.pid===pid):-1;return COLORS[(i<0?0:i)%COLORS.length]};
 const avatar=p=>`<span class="av" style="background:${colorOf(p.pid)}">${esc(initial(p.name))}</span>`;
@@ -231,27 +229,45 @@ const sfx={
 };
 document.addEventListener('touchstart',ac,{passive:true});document.addEventListener('click',ac);
 
-/* ============ Rede (MQTT público via WebSocket) ============ */
-const T=()=>({s:ROOT+room+'/s',c:ROOT+room+'/c'});
-function netStart(idx,onFail){
-  if(typeof mqtt==='undefined'){setTimeout(()=>netStart(idx,onFail),1500);return}
-  try{cli&&cli.end(true)}catch(e){}
-  const c=mqtt.connect(BROKERS[idx],{clientId:'stop_'+PID+'_'+Math.random().toString(36).slice(2,6),clean:true,reconnectPeriod:2500,connectTimeout:8000,keepalive:25});
-  cli=c;let ok=false;
-  const failT=onFail?setTimeout(()=>{if(!ok&&cli===c){try{c.end(true)}catch(e){}onFail()}},9000):null;
-  c.on('connect',()=>{ok=true;clearTimeout(failT);netOk=true;
-    c.subscribe(isHost?T().c:T().s,{qos:0});
-    if(isHost)doPub();else{hello();}
-    netBadge()});
-  c.on('close',()=>{netOk=false;netBadge()});
-  c.on('offline',()=>{netOk=false;netBadge()});
-  c.on('message',(topic,buf)=>{let d;try{d=JSON.parse(buf.toString())}catch(e){return}
-    if(isHost){if(topic===T().c&&d&&d.pid&&d.pid!==PID)hostHandle(d)}
-    else if(topic===T().s&&d&&d.t==='s'){if(d.room!==room)return;const prev=st;st=d;stRecv=lastMsg=Date.now();onState(prev)}
-  });
+/* ============ Rede (PeerJS: o celular do anfitrião é o servidor) ============ */
+const conns=new Set();let peer=null,conn=null,lastTry=0,peerFails=0;
+const hostId=()=>'stopbt26-'+room;
+function netStart(){
+  if(typeof Peer==='undefined'){setTimeout(netStart,1200);return}
+  try{peer&&peer.destroy()}catch(e){}
+  netOk=false;netBadge();
+  if(isHost){
+    peer=new Peer(hostId());
+    peer.on('open',()=>{netOk=true;peerFails=0;netBadge();doPub()});
+    peer.on('connection',c=>{
+      c.on('open',()=>{conns.add(c);try{c.send(st||view())}catch(e){}});
+      c.on('data',d=>{if(d&&d.pid&&d.pid!==PID)hostHandle(d)});
+      c.on('close',()=>conns.delete(c));c.on('error',()=>conns.delete(c));
+    });
+    peer.on('disconnected',()=>{netOk=false;netBadge();setTimeout(()=>{try{if(!peer.destroyed)peer.reconnect()}catch(e){}},1500)});
+    peer.on('error',e=>{netOk=false;netBadge();
+      if(['unavailable-id','network','server-error','socket-error','socket-closed'].includes(e.type))setTimeout(netStart,e.type==='unavailable-id'?4000:2500)});
+  }else{
+    peer=new Peer();
+    peer.on('open',()=>{peerFails=0;openConn()});
+    peer.on('disconnected',()=>{netOk=false;netBadge();setTimeout(()=>{try{if(!peer.destroyed)peer.reconnect()}catch(e){}},1500)});
+    peer.on('error',e=>{netOk=false;netBadge();
+      if(e.type==='peer-unavailable'){peerFails++;setWait();return}
+      setTimeout(netStart,2500)});
+  }
 }
-function netBadge(){const n=$('#net');if(!room){n.classList.add('hidden');return}const busy=/^(play|sort|review|score|end)/.test(curKey);n.classList.toggle('hidden',netOk&&busy);n.classList.toggle('off',!netOk);n.textContent=netOk?(isHost?'● Sala no ar':'● Conectado'):'○ Reconectando…'}
-function send(m){m.pid=PID;if(isHost){hostHandle(m);return}if(cli&&netOk){try{cli.publish(T().c,JSON.stringify(m),{qos:0})}catch(e){}}}
+function openConn(){
+  if(!peer||!peer.open)return;lastTry=Date.now();
+  try{conn&&conn.close()}catch(e){}
+  const c=peer.connect(hostId(),{reliable:true,metadata:{pid:PID}});conn=c;
+  c.on('open',()=>{if(conn!==c)return;netOk=true;peerFails=0;netBadge();hello()});
+  c.on('data',d=>{if(conn!==c||!d||d.t!=='s'||d.room!==room)return;const prev=st;st=d;stRecv=lastMsg=Date.now();onState(prev)});
+  c.on('close',()=>{if(conn!==c)return;netOk=false;netBadge()});
+  c.on('error',()=>{if(conn!==c)return;netOk=false;netBadge()});
+}
+function setWait(){const w=$('#waitmsg');if(w&&!st&&peerFails>=2)w.innerHTML='Não achei a sala <b>'+esc(room)+'</b>. Confira o código e se o celular do anfitrião está com o jogo aberto na tela.'}
+function netBadge(){const n=$('#net');if(!n)return;if(!room){n.classList.add('hidden');return}const busy=/^(play|sort|review|score|end)/.test(curKey);n.classList.toggle('hidden',netOk&&busy);n.classList.toggle('off',!netOk);n.textContent=netOk?(isHost?'● Sala no ar':'● Conectado'):(isHost?'○ Abrindo a sala…':'○ Conectando…')}
+function send(m){m.pid=PID;if(isHost){hostHandle(m);return}if(conn&&conn.open){try{conn.send(m)}catch(e){}}}
 function hello(){if(myName)send({t:'join',name:myName})}
 
 /* ============ ANFITRIÃO ============ */
@@ -266,9 +282,7 @@ function hostCreate(){
 }
 function hostResume(){isHost=true;S=LS.get(hostKey(),null);bIdx=S.b||0;hostBoot()}
 function hostBoot(){
-  pub();
-  const tryB=i=>{bIdx=i;S.b=i;if(i)history.replaceState(null,'','?sala='+room+'&b='+i);save();netStart(i,i<BROKERS.length-1?()=>tryB(i+1):null)};
-  tryB(bIdx);
+  pub();netStart();
   setInterval(hostTick,400);
   setInterval(doPub,4000);
 }
@@ -276,7 +290,7 @@ function save(){if(isHost&&S)LS.set(hostKey(),S)}
 let pubT=null;
 function pub(){save();if(pubT)return;pubT=setTimeout(()=>{pubT=null;doPub()},90)}
 function doPub(){if(!S)return;const prev=st;st=view();stRecv=lastMsg=Date.now();onState(prev);
-  if(cli&&netOk){try{cli.publish(T().s,JSON.stringify(st),{qos:0,retain:true})}catch(e){}}}
+  for(const c of conns){if(c.open){try{c.send(st)}catch(e){}}}}
 function online(p){return p.pid===S.hostPid||Date.now()-p.seen<ONLINE_MS}
 function filled(pid){const a=S.ans[pid]||{};return S.cats.reduce((n,_,i)=>n+(String(a[i]||'').trim()?1:0),0)}
 function view(){
@@ -419,7 +433,7 @@ INIT.name=()=>{$('#nm').focus();$('#nm').addEventListener('keydown',e=>{if(e.key
 SHELL.wait=()=>`<div class="screen paper"><div class="wrap center">
   <div class="octa logo">STOP!</div><p class="sub">Procurando a sala <b>${esc(codeLabel())}</b>…</p>
   <p id="waitmsg" class="muted"></p><button class="btn sm" onclick="A.home()">← Voltar</button></div></div>`;
-INIT.wait=()=>setTimeout(()=>{if(!st&&$('#waitmsg'))$('#waitmsg').innerHTML='Ainda nada… Confira o código com quem criou a sala.<br>A sala só existe enquanto o celular do anfitrião estiver com o jogo aberto.'},9000);
+INIT.wait=()=>{setWait();setTimeout(()=>{if(!st&&$('#waitmsg')&&!$('#waitmsg').innerHTML)$('#waitmsg').innerHTML='Ainda conectando… A sala só existe enquanto o celular do anfitrião estiver com o jogo aberto.'},9000)};
 SHELL.closed=()=>`<div class="screen paper"><div class="wrap center"><div class="octa logo">FIM</div><p class="sub">O anfitrião encerrou a sala.</p><button class="btn red" onclick="A.home()">Voltar ao início</button></div></div>`;
 
 /* --- sala de espera --- */
@@ -588,12 +602,15 @@ setInterval(()=>{tickClock();
   if(!isHost&&room&&myName&&netOk){const m={t:'ping',name:myName};if(st&&(st.phase==='play'||st.phase==='stopping')&&ansRound===st.round){m.a=myAns;m.round=st.round}
     if(!A._p||Date.now()-A._p>4000){A._p=Date.now();send(m)}}
 },250);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!isHost&&room&&cli&&!netOk){try{cli.reconnect()}catch(e){}}});
+setInterval(()=>{if(!isHost&&room&&peer&&peer.open&&!(conn&&conn.open)&&Date.now()-lastTry>4000)openConn();
+  if(!isHost&&st&&netOk&&Date.now()-lastMsg>15000){netOk=false;netBadge();openConn()}},1000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'||!room)return;
+  if(peer&&(peer.destroyed||peer.disconnected)){netStart();return}if(!isHost&&!(conn&&conn.open))openConn()});
 
 if(room){
   const saved=LS.get('stop_host_'+room,null);
   if(saved&&saved.hostPid===PID&&saved.phase!=='closed'){hostResume()}
-  else{netStart(bIdx,null)}
+  else{netStart()}
 }
 ui();
 </script>
