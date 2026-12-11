@@ -60,8 +60,10 @@ input,select{font-family:inherit;-webkit-user-select:text;user-select:text}
 @keyframes pulse{from{box-shadow:0 0 0 0 rgba(255,255,255,.7)}to{box-shadow:0 0 0 10px rgba(255,255,255,0)}}
 .backs{position:absolute;transform:translate(-50%,-50%);display:flex;z-index:2}
 .backs .cw{width:5.2vmin;margin:0 -1.4vmin}
-.pc{position:absolute;width:12.5vmin;transform:translate(-50%,-50%);z-index:4;transition:filter .3s}
+.pc{position:absolute;width:11vmin;transform:translate(-50%,-50%);z-index:4;transition:filter .3s}
 .pc.win{z-index:6}
+.felt.n6 .pc{width:9vmin}
+.felt.n6 .backs{display:none}
 .pc.win .cd{filter:drop-shadow(0 0 10px #ffe066) drop-shadow(0 0 22px #ffcc00)}
 .pc .who{position:absolute;left:50%;bottom:-20px;transform:translateX(-50%);font-size:11px;font-weight:700;background:rgba(0,0,0,.55);padding:1px 7px;border-radius:999px;white-space:nowrap}
 .banner{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:20;text-align:center;pointer-events:none}
@@ -70,6 +72,11 @@ input,select{font-family:inherit;-webkit-user-select:text;user-select:text}
 @keyframes shout{from{transform:scale(.2) rotate(-12deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}
 .toast{position:absolute;left:50%;top:1.2%;transform:translateX(-50%);z-index:25;background:rgba(0,0,0,.75);border:2px solid #ffd23f;padding:8px 20px;border-radius:999px;font-weight:800;font-size:2.6vmin;white-space:nowrap;animation:tin .4s ease-out}
 @keyframes tin{from{transform:translate(-50%,-30px);opacity:0}}
+.centro{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;display:flex;align-items:center;gap:1.2vmin}
+.centro .mon{position:relative;width:7vmin;aspect-ratio:250/350}
+.centro .mon .cw{position:absolute;inset:0}
+.centro .vira{width:9vmin;position:relative;transform:rotate(4deg)}
+.centro .vira .cd{filter:drop-shadow(0 0 7px rgba(255,210,63,.85)) drop-shadow(0 2px 3px rgba(0,0,0,.4))}
 .fly{position:fixed;z-index:30;pointer-events:none}
 /* lobby host */
 .lobby{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:4vw;padding:20px;background:radial-gradient(ellipse at 50% 40%,#1f8a4c,#0a4a26 75%,#052615)}
@@ -505,7 +512,7 @@ function host(){
   }
 
   /* ----- geometria da mesa ----- */
-  function pos(i,r){const a=(90+i*360/S.n)*Math.PI/180;return{x:50+Math.cos(a)*r*43,y:50+Math.sin(a)*r*39}}
+  function pos(i,r){if(r===.42)r=S.n>4?.55:.43;const a=(90+i*360/S.n)*Math.PI/180;return{x:50+Math.cos(a)*r*43,y:50+Math.sin(a)*r*39}}
   function rot(i,v){return ((i*37+v*53+S.handId*17)%21)-10}
 
   /* ----- animações ----- */
@@ -540,7 +547,7 @@ function host(){
       <div class="tp">${S.seats.slice(0,S.n).map((s,k)=>k).filter(k=>teamOf(k)===t).map(k=>esc(nm(k))).join(' · ')}</div>
       <div class="sc">${on}<small> / ${M_.alvo}</small></div><div class="tentos">${Array.from({length:M_.alvo},(_,k)=>`<i class="${k<on?'on':''}"></i>`).join('')}</div></div>`};
     const vz=[0,1,2].map(k=>{const r=S.vazaRes[k];const bg=r===undefined?'transparent':r<0?'#999':TEAMC[r];return `<b style="background:${bg}"></b>`}).join('');
-    const vira=S.mode==='paulista'&&S.vira?`<div class="virabox">${cardHTML(S.vira)}<div class="vt">Vira<b>Manilha: ${manRankOf(S.mode,S.vira)}</b><span style="opacity:.75">♣ ♥ ♠ ♦</span></div></div>`
+    const vira=S.mode==='paulista'&&S.vira?`<div class="virabox"><div class="vt">Vira: <b style="display:inline;font-size:16px">${rk(S.vira)} de ${SUITNAME[st(S.vira)]}</b><b>Manilha: ${manRankOf(S.mode,S.vira)}</b><span style="opacity:.75">Força: ♣ &gt; ♥ &gt; ♠ &gt; ♦</span></div></div>`
       :`<div class="virabox"><div class="vt">Manilhas fixas<b style="font-size:15px">4♣ · 7♥ · A♠ · 7♦</b><span style="opacity:.75">Zap, copas, espadilha, pica-fumo</span></div></div>`;
     const side=`<aside class="side"><div class="logo">TRUCO</div>${teamBox(0)}${teamBox(1)}
       <div class="vale"><small>Mão valendo</small>${S.value} ${S.value===1?'ponto':'pontos'}</div>
@@ -550,9 +557,10 @@ function host(){
     let felt=`<div class="oval"></div>`;
     for(let i=0;i<S.n;i++){
       const p=pos(i,1),b=pos(i,.75),h=S.hands[i]||[];
-      felt+=`<div class="seat ${S.turn===i&&['play','truco'].includes(S.phase)?'turn':''}" style="left:${p.x}%;top:${p.y}%;--c:${TEAMC[teamOf(i)]}"><div class="nm">${S.dealer===i?'<span class="dl" title="Embaralhou">D</span>':''}<span>${isBot(i)?'🤖 ':''}${esc(nm(i))}</span>${online(i)?'':'<span class="off">🔴</span>'}</div></div>`;
+      felt+=`<div class="seat ${S.turn===i&&['play','truco'].includes(S.phase)?'turn':''}" style="left:${p.x}%;top:${p.y}%;--c:${TEAMC[teamOf(i)]}"><div class="nm">${S.dealer===i?'<span class="dl" title="Embaralhou">D</span>':''}<span>${isBot(i)?'🤖 ':''}${esc(nm(i))}</span>${S.n>4&&h.length?`<span style="font-size:12px;opacity:.85">· ${h.length}🂠</span>`:''}${online(i)?'':'<span class="off">🔴</span>'}</div></div>`;
       if(h.length)felt+=`<div class="backs" style="left:${b.x}%;top:${b.y}%">${h.map((_,k)=>`<div class="cw" style="transform:rotate(${(k-(h.length-1)/2)*14}deg)">${cardSVG('X')}</div>`).join('')}</div>`;
     }
+    if(S.mode==='paulista'&&S.vira)felt+=`<div class="centro"><div class="mon">${[0,1,2].map(k=>`<div class="cw" style="transform:translate(${-k*2}px,${-k*2}px)">${cardSVG('X')}</div>`).join('')}</div><div class="vira">${cardHTML(S.vira)}</div></div>`;
     S.table.forEach(x=>{
       const p=pos(x.seat,.42),key=S.handId+'-'+S.vaza+'-'+x.seat;
       const man=!x.covered&&isMan(x.card,S.mode,S.vira);
@@ -562,7 +570,7 @@ function host(){
     else if(S.phase==='onze'){felt+=`<div class="banner"><div class="big" style="font-size:9vmin">Mão de ${M_.alvo-base()}</div><div class="sub">${esc(S.teamNames[S.onzeTeam])} está vendo as cartas… jogar ou correr?</div></div>`}
     else if(S.phase==='gameEnd'){felt+=`<div class="banner" style="pointer-events:auto"><div class="big">🏆</div><div class="big" style="font-size:8vmin">Vitória de ${esc(S.teamNames[S.score[0]>=M_.alvo?0:1])}!</div><div class="sub">Partidas ${S.games[0]} × ${S.games[1]}</div><br><button class="go" style="width:auto;padding:14px 30px;margin-top:14px" onclick="H.again()">▶ Nova partida</button></div>`}
     if(S.flash&&S.flash.id!==lastFlash&&Date.now()-S.flash.id<4000){felt+=`<div class="toast" id="flash">${esc(S.flash.text)}${S.flash.sub?` <span style="font-weight:600;opacity:.8">· ${esc(S.flash.sub)}</span>`:''}</div>`}
-    app.innerHTML=`<div class="host">${side}<main class="felt">${felt}</main></div>${menu?menuHTML():''}`;
+    app.innerHTML=`<div class="host">${side}<main class="felt n${S.n}">${felt}</main></div>${menu?menuHTML():''}`;
     // animar cartas novas
     document.querySelectorAll('.pc').forEach(el=>{const k=el.dataset.k;if(animated.has(k))return;animated.add(k);
       const s=+el.dataset.s,from=pos(s,1.05);
