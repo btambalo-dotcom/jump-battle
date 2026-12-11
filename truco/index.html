@@ -396,34 +396,113 @@ function host(){
     else if(S.phase==='onze'&&!humansOn(S.onzeTeam))k='o'+S.handId;
     if(!k||k===botKey)return;
     botKey=k;clearTimeout(botTimer);
-    botTimer=setTimeout(botAct,900+Math.random()*900);
+    botTimer=setTimeout(botAct,(aiOn&&aiKey?300:900)+Math.random()*700);
   }
-  function botAct(){
-    botKey='';
+  // ---- memória: cartas já vistas nesta mão (sem trapaça: cobertas ficam desconhecidas)
+  function unseenStronger(i,s){
+    const known=new Set([...(S.hands[i]||[]),...(S.seen||[]),S.vira].filter(Boolean));
+    let n=0;for(const r of RANKS)for(const su of SUITS){const c=r+su;if(!known.has(c)&&sv(c)>s)n++}return n;
+  }
+  function mates(team){return S.seats.slice(0,S.n).map((s,k)=>k).filter(k=>teamOf(k)===team)}
+  function responder(team){const m=mates(team);return m.find(isBot)??m[0]}
+  function heuristic(){
     if(S.phase==='play'&&isBot(S.turn)){
-      const i=S.turn,team=teamOf(i),p=power(i);
+      const i=S.turn,team=teamOf(i),p=power(i)+(S.hands[i]||[]).filter(c=>unseenStronger(i,sv(c))===0).length*.8;
       const ni=M().vals.indexOf(S.value)+1;
       const can=!S.noTruco&&S.lastRaiser!==team&&ni<M().vals.length;
-      const lim=4.6+ni*.9;
-      if(can&&(p>lim&&Math.random()<.7||Math.random()<.06)){callTruco(i);return}
-      const k=botChoose(i);
-      const cover=S.vaza>0&&!S.ferro&&S.table.length&&sv(S.hands[i][k])<4&&Math.random()<.5;
-      playCard(i,{idx:k,covered:cover});return;
+      if(can&&(p>4.8+ni*.9&&Math.random()<.7||Math.random()<.05))return{a:'truco',seat:i};
+      const h=S.hands[i];let k=botChoose(i);
+      if(S.table.length&&!S.ferro){const {best,seat}=tableTop();
+        if(teamOf(seat)===team&&unseenStronger(i,best)===0)k=h.map((c,q)=>q).sort((x,y)=>sv(h[x])-sv(h[y]))[0];}
+      const cover=S.vaza>0&&!S.ferro&&S.table.length&&sv(h[k])<4&&Math.random()<.5;
+      return{a:'play',seat:i,idx:k,covered:!!cover};
     }
     if(S.phase==='truco'&&S.pending){
-      const team=1-S.pending.team,mem=S.seats.slice(0,S.n).map((s,k)=>k).filter(k=>teamOf(k)===team);
-      const p=Math.max(...mem.map(power))+(Math.random()-.5)*1.2;
-      const lvl=M().vals.indexOf(S.pending.to);
-      if(p>5.6+lvl*.8&&Math.random()<.6&&lvl+1<M().vals.length)respond(mem[0],'aumento');
-      else if(p>2.6+lvl*.7)respond(mem[0],'aceito');
-      else respond(mem[0],'corro');
-      return;
+      const r=responder(1-S.pending.team),p=power(r)+(Math.random()-.5)*1.2,lvl=M().vals.indexOf(S.pending.to);
+      if(p>5.6+lvl*.8&&Math.random()<.6&&lvl+1<M().vals.length)return{a:'resp',seat:r,v:'aumento'};
+      return{a:'resp',seat:r,v:p>2.6+lvl*.7?'aceito':'corro'};
     }
-    if(S.phase==='onze'){
-      const mem=S.seats.slice(0,S.n).map((s,k)=>k).filter(k=>teamOf(k)===S.onzeTeam);
-      const p=mem.reduce((a,k)=>a+power(k),0)/mem.length;
-      decideOnze(mem[0],p>3.2?'joga':'corre');
+    if(S.phase==='onze'){const r=responder(S.onzeTeam);return{a:'onze',seat:r,v:power(r)>3.2?'joga':'corre'}}
+    return null;
+  }
+  function apply(d){
+    if(!d)return;
+    if(d.a==='truco')callTruco(d.seat);
+    else if(d.a==='play')playCard(d.seat,{idx:d.idx,covered:d.covered});
+    else if(d.a==='resp')respond(d.seat,d.v);
+    else if(d.a==='onze')decideOnze(d.seat,d.v);
+  }
+  const stateKey=()=>[S.phase,S.handId,S.vaza,S.table.length,S.value,S.turn,S.pending?.to].join('|');
+
+  // ---- IA de verdade (Claude) ----
+  let aiKey=localStorage.getItem('truco_ai_key')||'',aiOn=localStorage.getItem('truco_ai_on')==='1',aiStatus='';
+  function aiPrompt(d){
+    const i=d.seat,team=teamOf(i),vals=M().vals;
+    const nome=k=>nm(k)+' ('+(teamOf(k)===team?(k===i?'você':'parceiro'):'adversário')+')';
+    const cn=c=>c==='X'?'carta coberta':rk(c)+' de '+SUITNAME[st(c)]+(isMan(c,S.mode,S.vira)?' [MANILHA]':'');
+    const ordem=S.mode==='paulista'?`Manilha desta mão: ${manRankOf(S.mode,S.vira)} (vira: ${cn(S.vira)}). Manilhas por naipe: paus > copas > espadas > ouros.`:'Manilhas fixas: 4 de paus > 7 de copas > ás de espadas > 7 de ouros.';
+    const mao=(S.hands[i]||[]).map((c,k)=>`${k}: ${S.ferro?'(oculta - mão de ferro)':cn(c)}`).join('; ');
+    const acoes=[];
+    if(d.a==='truco'||d.a==='play'){
+      (S.hands[i]||[]).forEach((c,k)=>acoes.push(`{"acao":"jogar","idx":${k}}`));
+      if(S.vaza>0&&!S.ferro)acoes.push('{"acao":"jogar","idx":N,"coberta":true}  (joga a carta virada; vale como a mais fraca)');
+      const ni=vals.indexOf(S.value)+1;if(!S.noTruco&&S.lastRaiser!==team&&ni<vals.length)acoes.push(`{"acao":"truco"}  (pede ${CALLS[ni-1]}, mão passa a valer ${vals[ni]})`);
+    }else if(d.a==='resp'){
+      const p=S.pending,pi=vals.indexOf(p.to)+1;
+      acoes.push(`{"acao":"aceito"}  (mão passa a valer ${p.to})`,`{"acao":"corro"}  (adversário ganha ${S.value} ponto(s) agora)`);
+      if(pi<vals.length)acoes.push(`{"acao":"aumento"}  (pede ${CALLS[pi-1]}, valendo ${vals[pi]})`);
+    }else if(d.a==='onze'){acoes.push(`{"acao":"joga"}  (mão vale ${vals[1]})`,`{"acao":"corre"}  (adversário ganha ${vals[0]})`)}
+    const parc=d.a==='onze'?mates(team).filter(k=>k!==i).map(k=>`${nm(k)}: ${(S.hands[k]||[]).map(cn).join(', ')}`).join(' | '):'';
+    return `Você é ${nm(i)}, um jogador brasileiro esperto de truco ${S.mode} (${S.n} jogadores, ${S.n/2} contra ${S.n/2}). Força normal: 3 > 2 > A > K > J > Q > 7 > 6 > 5 > 4; manilhas são mais fortes que tudo. ${ordem}
+Uma mão tem até 3 vazas; vence quem fizer 2 (empate na 1ª: quem fizer a 2ª ganha). Jogo vai até ${M().alvo}.
+PLACAR: seu time ${S.score[team]} x ${S.score[1-team]} adversários. Mão valendo ${S.value}.
+Vazas desta mão: ${S.vazaRes.map((r,k)=>(k+1)+'ª: '+(r<0?'empate':r===team?'nós':'eles')).join(', ')||'nenhuma ainda'} (agora é a ${S.vaza+1}ª).
+Cartas já jogadas nesta mão (vazas anteriores): ${(S.seen||[]).filter(c=>!S.table.some(x=>x.card===c)).map(cn).join(', ')||'nenhuma'}.
+Na mesa agora (ordem de jogada): ${S.table.map(x=>nome(x.seat)+': '+cn(x.covered?'X':x.card)).join('; ')||'vazia, você abre a vaza'}.
+${S.table.length?'Ainda faltam jogar depois de você: '+(S.n-1-S.table.length)+'.':''}
+SUA MÃO: ${mao}.
+${d.a==='resp'?`${nm(S.pending.seat)} (adversário) pediu ${callName(vals,S.pending.to)}! Você responde pelo seu time.`:''}${d.a==='onze'?`MÃO DE ${M().alvo-vals[0]}: seu time decide se joga. Cartas do parceiro: ${parc}`:''}
+Dicas: se o parceiro já está ganhando a vaza com carta que ninguém bate, jogue sua pior. Para ganhar a vaza use a menor carta que basta. Guarde manilhas para quando importa. Peça truco com mão forte ou para blefar de vez em quando; corra se a mão for fraca e o valor alto.
+AÇÕES POSSÍVEIS (escolha exatamente uma):
+${acoes.join('\n')}
+Responda SOMENTE com um JSON numa linha, com a ação e opcionalmente "fala": uma provocação curta e engraçada de mesa de truco em português (máx. 8 palavras), só de vez em quando (deixe "" na maioria das vezes). Ex.: {"acao":"jogar","idx":1,"fala":""}`;
+  }
+  async function aiDecide(d,raw){
+    const ctrl=new AbortController(),to=setTimeout(()=>ctrl.abort(),7000);
+    try{
+      const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal:ctrl.signal,headers:{'content-type':'application/json','x-api-key':aiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+        body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:150,messages:[{role:'user',content:raw||aiPrompt(d)}]})});
+      clearTimeout(to);
+      if(!r.ok){aiStatus=r.status===401?'chave inválida':'erro '+r.status;return null}
+      const j=await r.json();const txt=(j.content||[]).map(x=>x.text||'').join('');
+      const m=txt.match(/\{[^{}]*\}/);if(!m)return null;aiStatus='ok';return JSON.parse(m[0]);
+    }catch(e){clearTimeout(to);aiStatus=e.name==='AbortError'?'demorou':'sem internet';return null}
+  }
+  function fromAI(o,d){
+    if(!o||!o.acao)return null;const h=S.hands[d.seat]||[];
+    if((d.a==='play'||d.a==='truco')){
+      if(o.acao==='truco'){const ni=M().vals.indexOf(S.value)+1;if(!S.noTruco&&S.lastRaiser!==teamOf(d.seat)&&ni<M().vals.length)return{a:'truco',seat:d.seat}}
+      if(o.acao==='jogar'&&Number.isInteger(+o.idx)&&+o.idx>=0&&+o.idx<h.length)return{a:'play',seat:d.seat,idx:+o.idx,covered:!!o.coberta&&S.vaza>0&&!S.ferro};
+      return null;
     }
+    if(d.a==='resp'&&['aceito','corro','aumento'].includes(o.acao))return{a:'resp',seat:d.seat,v:o.acao};
+    if(d.a==='onze'&&['joga','corre'].includes(o.acao))return{a:'onze',seat:d.seat,v:o.acao};
+    return null;
+  }
+  async function botAct(){
+    botKey='';
+    const d=heuristic();if(!d)return;
+    if(aiOn&&aiKey){
+      const k=stateKey(),t0=Date.now();
+      const o=await aiDecide(d);
+      if(stateKey()!==k)return botCheck();
+      const ai=fromAI(o,d);render();
+      if(ai){
+        if(o.fala&&String(o.fala).trim()){const f=String(o.fala).slice(0,60);setTimeout(()=>{flash('🤖 '+nm(d.seat)+': “'+f+'”','');render();setTimeout(()=>say(f),ai.a==='truco'||ai.a==='resp'?1400:0)},ai.a==='play'?0:900)}
+        return apply(ai);
+      }
+    }
+    apply(d);
   }
 
   /* ----- fluxo do jogo ----- */
@@ -436,7 +515,7 @@ function host(){
     S.handId++;const deck=shuffle(RANKS.flatMap(r=>SUITS.map(s=>r+s)));
     S.hands=[];for(let i=0;i<S.n;i++)S.hands.push([deck.pop(),deck.pop(),deck.pop()]);
     S.vira=S.mode==='paulista'?deck.pop():null;
-    S.vaza=0;S.vazaRes=[];S.table=[];S.value=base();S.lastRaiser=-1;S.pending=null;S.noTruco=false;S.ferro=false;S.winSeat=-1;S.onzeTeam=-1;
+    S.vaza=0;S.vazaRes=[];S.table=[];S.seen=[];S.value=base();S.lastRaiser=-1;S.pending=null;S.noTruco=false;S.ferro=false;S.winSeat=-1;S.onzeTeam=-1;
     S.turn=(S.dealer+1)%S.n;
     const th=M().alvo-base(),a=S.score[0]===th,b=S.score[1]===th;
     if(a&&b){S.ferro=true;S.noTruco=true;S.phase='play';flash('Mão de ferro!','Todo mundo joga às cegas');S.msg='Mão de ferro — cartas viradas'}
@@ -449,7 +528,7 @@ function host(){
     const h=S.hands[i];let k=d.card&&!S.ferro?h.indexOf(d.card):+d.idx;
     if(!(k>=0&&k<h.length))return sendAll();
     const covered=!!d.covered&&S.vaza>0&&!S.ferro;
-    const card=h.splice(k,1)[0];S.table.push({seat:i,card,covered});slap();
+    const card=h.splice(k,1)[0];S.table.push({seat:i,card,covered});if(!covered)(S.seen=S.seen||[]).push(card);slap();
     if(S.table.length>=S.n)resolveVaza();else{S.turn=(S.turn+1)%S.n;commit()}
   }
   function resolveVaza(){
@@ -553,6 +632,7 @@ function host(){
       <div class="vale"><small>Mão valendo</small>${S.value} ${S.value===1?'ponto':'pontos'}</div>
       <div class="vazas">Vazas ${vz}</div>${S.msg&&S.phase!=='gameEnd'?`<div style="text-align:center;font-size:14px;font-weight:700;color:#ffd23f">${esc(S.msg)}</div>`:''}${vira}
       <div class="sbtns"><button onclick="H.menu()">☰ Menu</button></div>
+      ${S.seats.some(s=>s?.bot)?`<div style="font-size:12px;opacity:.8;text-align:center">${aiOn&&aiKey?(aiStatus&&aiStatus!=='ok'?'🧠 IA Claude: '+esc(aiStatus)+' — usando modo normal':'🧠 Robôs com IA Claude'):'🤖 Robôs no modo normal'}</div>`:''}
       ${netOk?'':'<div style="font-size:12px;color:#ff8080">⚠ Sem conexão — reconectando…</div>'}</aside>`;
     let felt=`<div class="oval"></div>`;
     for(let i=0;i<S.n;i++){
@@ -594,6 +674,8 @@ function host(){
       <div class="panel"><h3>Regras</h3>
        <div class="row"><label>Modo</label><div class="seg">${Object.keys(MODES).map(k=>`<button class="${S.mode===k?'on':''}" onclick="H.set('mode','${k}')">${k==='paulista'?'Paulista':'Mineiro'}</button>`).join('')}</div></div>
        <div class="row"><label>Jogadores</label><div class="seg">${[2,4,6].map(k=>`<button class="${S.n===k?'on':''}" onclick="H.set('n',${k})">${k} (${k/2}×${k/2})</button>`).join('')}</div></div>
+       <div class="row"><label>Robôs</label><div class="seg"><button class="${aiOn?'':'on'}" onclick="H.ai(0)">🤖 Normal</button><button class="${aiOn?'on':''}" onclick="H.ai(1)">🧠 IA Claude</button></div></div>
+       ${aiOn?`<div class="row"><label>Chave</label><input type="password" placeholder="sk-ant-..." value="${esc(aiKey)}" onchange="H.key(this.value)"></div><div style="font-size:11px;opacity:.7;margin:-4px 0 10px 98px">Chave da API da Anthropic (console.anthropic.com). Fica salva só neste iPad.${aiStatus?' · Status: '+esc(aiStatus):''}</div>`:''}
        <div class="row"><label>Times</label><input value="${esc(S.teamNames[0])}" onchange="H.tname(0,this.value)" maxlength="12" style="border-left:6px solid ${TEAMC[0]}"><input value="${esc(S.teamNames[1])}" onchange="H.tname(1,this.value)" maxlength="12" style="border-left:6px solid ${TEAMC[1]}"></div>
        <h3>Lugares na mesa <span style="font-weight:400;font-size:12px">(times intercalados)</span></h3>
        <div class="slots">${seats.map((_,i)=>slot(i)).join('')}</div>
@@ -608,6 +690,9 @@ function host(){
     tname(t,v){S.teamNames[t]=v.trim().slice(0,12)||(t?'Eles':'Nós');commit()},
     kick(i){if(!confirm('Liberar o lugar de '+nm(i)+'?'))return;S.seats[i]=null;conns.forEach(c=>{if(c.seat===i)c.seat=null});commit()},
     bot(i){conns.forEach(c=>{if(c.seat===i)c.seat=null});addBot(i);menu=false;slap(.3);commit()},
+    ai(v){aiOn=!!v;localStorage.setItem('truco_ai_on',v?'1':'0');render()},
+    key(v){aiKey=v.trim();localStorage.setItem('truco_ai_key',aiKey);aiStatus='testando…';render();
+      aiDecide(null,'Responda só: {"acao":"ok"}').then(o=>{if(aiStatus==='ok')aiStatus='✅ funcionando';render()})},
     fillBots(){for(let i=0;i<S.n;i++)if(!S.seats[i])addBot(i);slap(.3);commit()},
     start(){if(!S.seats.slice(0,S.n).every(Boolean))return;startGame()},
     again(){menu=false;S.score=[0,0];S.dealer=(S.dealer+1)%S.n;startGame()},
