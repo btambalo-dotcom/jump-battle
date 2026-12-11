@@ -310,9 +310,10 @@ function host(){
     peer.on('disconnected',()=>{netOk=false;render();setTimeout(()=>{try{if(!peer.destroyed)peer.reconnect()}catch(e){}},1500)});
     peer.on('error',e=>{netOk=false;render();if(['unavailable-id','network','server-error','socket-error','socket-closed'].includes(e.type))setTimeout(startPeer,e.type==='unavailable-id'?5000:3000)});
   }
-  const online=i=>[...conns].some(c=>c.open&&c.seat===i);
+  const online=i=>!!S.seats[i]?.bot||[...conns].some(c=>c.open&&c.seat===i);
+  const isBot=i=>!!S.seats[i]?.bot;
 
-  function lobbyView(){return{t:'lobby',n:S.n,teamNames:S.teamNames,started:S.phase!=='lobby',seats:S.seats.slice(0,S.n).map((s,i)=>({name:s?.name||'',taken:!!s,team:teamOf(i)}))}}
+  function lobbyView(){return{t:'lobby',n:S.n,teamNames:S.teamNames,started:S.phase!=='lobby',seats:S.seats.slice(0,S.n).map((s,i)=>({name:s?.name||'',bot:!!s?.bot,taken:!!s&&!s.bot,team:teamOf(i)}))}}
   function viewFor(i){
     const team=teamOf(i),h=S.hands[i]||[];
     const v={t:'st',seat:i,team,name:nm(i),n:S.n,names:S.seats.slice(0,S.n).map((s,k)=>nm(k)),teamNames:S.teamNames,mode:S.mode,
@@ -332,14 +333,14 @@ function host(){
   }
   function sendTo(c){if(!c.open)return;try{c.send(c.seat!=null?viewFor(c.seat):lobbyView())}catch(e){}}
   function sendAll(){conns.forEach(sendTo)}
-  function commit(){save();render();sendAll()}
+  function commit(){save();render();sendAll();botCheck()}
   function flash(text,sub,kind){S.flash={id:Date.now()+Math.random(),text,sub,kind}}
 
   function onData(c,d){
     if(!d||!d.t)return;
     if(d.t==='join'){
       const i=+d.seat;if(!(i>=0&&i<S.n))return;
-      if(S.seats[i]&&S.seats[i].pid!==c.pid&&online(i))return sendTo(c);
+      if(S.seats[i]&&!S.seats[i].bot&&S.seats[i].pid!==c.pid&&online(i))return sendTo(c);
       S.seats.forEach((s,k)=>{if(s&&s.pid===c.pid&&k!==i)S.seats[k]=null});
       S.seats[i]={pid:c.pid,name:String(d.name||'').slice(0,14)||('Jogador '+(i+1))};
       conns.forEach(o=>{if(o.pid===c.pid)o.seat=i});
@@ -351,6 +352,71 @@ function host(){
     else if(d.t==='truco')callTruco(i);
     else if(d.t==='resp')respond(i,d.a);
     else if(d.t==='onze')decideOnze(i,d.a);
+  }
+
+  /* ----- ROBÔS (IA) ----- */
+  const BOTN=['Robô Zé','Robô Tião','Robô Juca','Robô Bené','Robô Nico','Robô Duda'];
+  function addBot(i){const used=S.seats.filter(s=>s?.bot).map(s=>s.name);S.seats[i]={bot:true,pid:'bot'+i,name:BOTN.find(n=>!used.includes(n))||('Robô '+(i+1))}}
+  let botTimer=null,botKey='';
+  const sv=c=>strength(c,S.mode,S.vira);
+  function power(i){ // força da mão do robô
+    let p=0;for(const c of S.hands[i]||[]){const s=sv(c);p+=s>=100?3+(s-100)*.35:s===9?2:s===8?1.6:s===7?1.2:s/12}
+    S.vazaRes.forEach(r=>{if(r===teamOf(i))p+=2.4;else if(r>=0)p-=2.4});
+    return p;
+  }
+  function tableTop(){let best=-2,seat=-1;S.table.forEach(x=>{const s=x.covered?-1:sv(x.card);if(s>best){best=s;seat=x.seat}});return{best,seat}}
+  function botChoose(i){
+    const h=S.hands[i];if(S.ferro)return Math.random()*h.length|0;
+    const idx=h.map((c,k)=>k).sort((a,b)=>sv(h[a])-sv(h[b]));const lo=idx[0],hi=idx[idx.length-1];
+    const team=teamOf(i);
+    if(!S.table.length){ // abrindo a vaza
+      if(S.vaza===0)return idx.length>=3?idx[1]:hi;
+      return S.vazaRes[0]===team?hi:(S.vazaRes[0]===-1?hi:idx[Math.min(1,idx.length-1)]);
+    }
+    const {best,seat}=tableTop(),last=S.table.length===S.n-1;
+    if(teamOf(seat)===team&&(best>=8||last))return lo; // parceiro já está ganhando
+    const beat=idx.filter(k=>sv(h[k])>best);
+    if(beat.length)return beat[0];
+    const tie=idx.find(k=>sv(h[k])===best);
+    if(tie!==undefined&&S.vaza>0&&S.vazaRes[0]===team)return tie; // empatar garante
+    return lo;
+  }
+  function humansOn(team){return S.seats.slice(0,S.n).some((s,k)=>s&&!s.bot&&teamOf(k)===team)}
+  function botCheck(){
+    let k='';
+    if(S.phase==='play'&&isBot(S.turn))k='p'+S.handId+'-'+S.vaza+'-'+S.table.length+'-'+S.value;
+    else if(S.phase==='truco'&&S.pending&&!humansOn(1-S.pending.team))k='t'+S.handId+'-'+S.pending.to;
+    else if(S.phase==='onze'&&!humansOn(S.onzeTeam))k='o'+S.handId;
+    if(!k||k===botKey)return;
+    botKey=k;clearTimeout(botTimer);
+    botTimer=setTimeout(botAct,900+Math.random()*900);
+  }
+  function botAct(){
+    botKey='';
+    if(S.phase==='play'&&isBot(S.turn)){
+      const i=S.turn,team=teamOf(i),p=power(i);
+      const ni=M().vals.indexOf(S.value)+1;
+      const can=!S.noTruco&&S.lastRaiser!==team&&ni<M().vals.length;
+      const lim=4.6+ni*.9;
+      if(can&&(p>lim&&Math.random()<.7||Math.random()<.06)){callTruco(i);return}
+      const k=botChoose(i);
+      const cover=S.vaza>0&&!S.ferro&&S.table.length&&sv(S.hands[i][k])<4&&Math.random()<.5;
+      playCard(i,{idx:k,covered:cover});return;
+    }
+    if(S.phase==='truco'&&S.pending){
+      const team=1-S.pending.team,mem=S.seats.slice(0,S.n).map((s,k)=>k).filter(k=>teamOf(k)===team);
+      const p=Math.max(...mem.map(power))+(Math.random()-.5)*1.2;
+      const lvl=M().vals.indexOf(S.pending.to);
+      if(p>5.6+lvl*.8&&Math.random()<.6&&lvl+1<M().vals.length)respond(mem[0],'aumento');
+      else if(p>2.6+lvl*.7)respond(mem[0],'aceito');
+      else respond(mem[0],'corro');
+      return;
+    }
+    if(S.phase==='onze'){
+      const mem=S.seats.slice(0,S.n).map((s,k)=>k).filter(k=>teamOf(k)===S.onzeTeam);
+      const p=mem.reduce((a,k)=>a+power(k),0)/mem.length;
+      decideOnze(mem[0],p>3.2?'joga':'corre');
+    }
   }
 
   /* ----- fluxo do jogo ----- */
@@ -484,7 +550,7 @@ function host(){
     let felt=`<div class="oval"></div>`;
     for(let i=0;i<S.n;i++){
       const p=pos(i,1),b=pos(i,.75),h=S.hands[i]||[];
-      felt+=`<div class="seat ${S.turn===i&&['play','truco'].includes(S.phase)?'turn':''}" style="left:${p.x}%;top:${p.y}%;--c:${TEAMC[teamOf(i)]}"><div class="nm">${S.dealer===i?'<span class="dl" title="Embaralhou">D</span>':''}<span>${esc(nm(i))}</span>${online(i)?'':'<span class="off">🔴</span>'}</div></div>`;
+      felt+=`<div class="seat ${S.turn===i&&['play','truco'].includes(S.phase)?'turn':''}" style="left:${p.x}%;top:${p.y}%;--c:${TEAMC[teamOf(i)]}"><div class="nm">${S.dealer===i?'<span class="dl" title="Embaralhou">D</span>':''}<span>${isBot(i)?'🤖 ':''}${esc(nm(i))}</span>${online(i)?'':'<span class="off">🔴</span>'}</div></div>`;
       if(h.length)felt+=`<div class="backs" style="left:${b.x}%;top:${b.y}%">${h.map((_,k)=>`<div class="cw" style="transform:rotate(${(k-(h.length-1)/2)*14}deg)">${cardSVG('X')}</div>`).join('')}</div>`;
     }
     S.table.forEach(x=>{
@@ -508,13 +574,13 @@ function host(){
   function qrSVG(){try{const q=qrcode(0,'M');q.addData(joinUrl());q.make();return q.createSvgTag({cellSize:5,margin:2,scalable:true})}catch(e){return '<p style="color:#000">QR indisponível</p>'}}
   function menuHTML(){return `<div class="menu" onclick="if(event.target===this)H.menu()"><div class="panel">
     <div class="qr" style="margin:0 auto">${qrSVG()}</div><div class="code" style="margin:8px 0">Sala <b>${S.room}</b><br>Para trocar/reconectar um jogador, leia o QR</div>
-    ${S.seats.slice(0,S.n).map((s,i)=>`<button onclick="H.kick(${i})">🔄 Liberar lugar de ${esc(nm(i))}</button>`).join('')}
+    ${S.seats.slice(0,S.n).map((s,i)=>`<button onclick="H.kick(${i})">🔄 Liberar lugar de ${esc(nm(i))}</button>${s&&!s.bot?`<button onclick="H.bot(${i})">🤖 Robô no lugar de ${esc(nm(i))}</button>`:''}`).join('')}
     <button onclick="H.again()">🔁 Reiniciar placar</button>
     <button onclick="H.lobby()">⚙️ Voltar ao lobby (regras/jogadores)</button>
     <button onclick="H.menu()">✖ Fechar</button></div></div>`}
   function renderLobby(){
     const seats=S.seats.slice(0,S.n),full=seats.every(Boolean);
-    const slot=i=>{const s=S.seats[i];return `<div class="slot ${s?'':'empty'}" style="--c:${TEAMC[teamOf(i)]}"><div><small>Lugar ${i+1} · ${esc(S.teamNames[teamOf(i)])}</small>${s?esc(s.name)+(online(i)?' 🟢':' 🔴'):'Aguardando…'}</div>${s?`<button onclick="H.kick(${i})">✖</button>`:''}</div>`};
+    const slot=i=>{const s=S.seats[i];return `<div class="slot ${s?'':'empty'}" style="--c:${TEAMC[teamOf(i)]}"><div><small>Lugar ${i+1} · ${esc(S.teamNames[teamOf(i)])}</small>${s?esc(s.name)+(online(i)?' 🟢':' 🔴'):'Aguardando…'}</div>${s?`<button onclick="H.kick(${i})">✖</button>`:`<button style="opacity:1;font-size:13px;background:rgba(255,255,255,.15);border-radius:8px;padding:4px 8px" onclick="H.bot(${i})">🤖 Robô</button>`}</div>`};
     app.innerHTML=`<div class="lobby"><div class="col"><h1>TRUCO</h1><div class="qr">${qrSVG()}</div>
       <div class="code">Cada jogador lê o QR com o celular<br>Sala <b>${S.room}</b></div>${netOk?'':'<div class="code" style="color:#ffb0b0">Conectando ao servidor…</div>'}</div>
       <div class="panel"><h3>Regras</h3>
@@ -523,6 +589,7 @@ function host(){
        <div class="row"><label>Times</label><input value="${esc(S.teamNames[0])}" onchange="H.tname(0,this.value)" maxlength="12" style="border-left:6px solid ${TEAMC[0]}"><input value="${esc(S.teamNames[1])}" onchange="H.tname(1,this.value)" maxlength="12" style="border-left:6px solid ${TEAMC[1]}"></div>
        <h3>Lugares na mesa <span style="font-weight:400;font-size:12px">(times intercalados)</span></h3>
        <div class="slots">${seats.map((_,i)=>slot(i)).join('')}</div>
+       ${full?'':`<button class="go" style="background:rgba(255,255,255,.15);color:#fff;box-shadow:none;font-size:16px;margin-bottom:8px" onclick="H.fillBots()">🤖 Completar lugares vazios com robôs</button>`}
        <button class="go" ${full?'':'disabled'} onclick="H.start()">${full?'▶ Começar':'Esperando jogadores ('+seats.filter(Boolean).length+'/'+S.n+')'}</button>
        <div style="font-size:12px;opacity:.7;margin-top:8px;text-align:center">${MODES[S.mode].nome} · vale ${MODES[S.mode].vals.join(' → ')} · até ${MODES[S.mode].alvo}</div>
       </div></div>`;
@@ -532,6 +599,8 @@ function host(){
     set(k,v){S[k]=v;while(S.seats.length<6)S.seats.push(null);if(k==='n')for(let i=v;i<6;i++)S.seats[i]=null;conns.forEach(c=>{if(c.seat!=null&&c.seat>=S.n)c.seat=null});commit()},
     tname(t,v){S.teamNames[t]=v.trim().slice(0,12)||(t?'Eles':'Nós');commit()},
     kick(i){if(!confirm('Liberar o lugar de '+nm(i)+'?'))return;S.seats[i]=null;conns.forEach(c=>{if(c.seat===i)c.seat=null});commit()},
+    bot(i){conns.forEach(c=>{if(c.seat===i)c.seat=null});addBot(i);menu=false;slap(.3);commit()},
+    fillBots(){for(let i=0;i<S.n;i++)if(!S.seats[i])addBot(i);slap(.3);commit()},
     start(){if(!S.seats.slice(0,S.n).every(Boolean))return;startGame()},
     again(){menu=false;S.score=[0,0];S.dealer=(S.dealer+1)%S.n;startGame()},
     lobby(){if(!confirm('Voltar ao lobby? O placar atual será zerado.'))return;menu=false;clearTimeout(timer);S.phase='lobby';S.score=[0,0];S.hands=[];S.table=[];commit()},
@@ -540,7 +609,7 @@ function host(){
   while(S.seats.length<6)S.seats.push(null);
   document.addEventListener('fullscreenchange',render);document.addEventListener('webkitfullscreenchange',render);
   document.addEventListener('touchstart',()=>ac(),{once:true});document.addEventListener('click',()=>ac(),{once:true});
-  render();startPeer();resumeTimers();
+  render();startPeer();resumeTimers();botCheck();
   setInterval(()=>{if(S.phase!=='lobby')render()},5000);
 }
 
@@ -621,7 +690,7 @@ function phone(room){
     if(!st){
       if(lobby){
         const nome=esc(document.getElementById('nome')?.value??(localStorage.getItem('truco_nome')||''));
-        const tm=t=>`<div class="tm" style="--c:${TEAMC[t]}"><h4>Time ${esc(lobby.teamNames[t])}</h4>${lobby.seats.map((s,i)=>s.team!==t?'':`<button class="${s.taken?'':'free'}" ${s.taken?'disabled':''} onclick="P.join(${i})">${s.taken?'🔒 '+esc(s.name):'➕ Sentar no lugar '+(i+1)}</button>`).join('')}</div>`;
+        const tm=t=>`<div class="tm" style="--c:${TEAMC[t]}"><h4>Time ${esc(lobby.teamNames[t])}</h4>${lobby.seats.map((s,i)=>s.team!==t?'':`<button class="${s.taken?'':'free'}" ${s.taken?'disabled':''} onclick="P.join(${i})">${s.taken?'🔒 '+esc(s.name):s.bot?'🤖 '+esc(s.name)+' — trocar por mim':'➕ Sentar no lugar '+(i+1)}</button>`).join('')}</div>`;
         app.innerHTML=`<div class="ph"><div class="join"><h1>TRUCO</h1><div style="text-align:center;opacity:.85">Sala ${esc(room)}${lobby.started?' · jogo em andamento':''}</div>
           <input id="nome" placeholder="Seu nome" maxlength="14" value="${nome}">${tm(0)}${tm(1)}
           <div style="text-align:center;font-size:13px;opacity:.7">Times intercalados na mesa: parceiro fica na sua frente.</div></div></div>`;
