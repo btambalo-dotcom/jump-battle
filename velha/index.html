@@ -111,49 +111,84 @@ function again(fromNet){
 function resetScore(){if(G.mode==='guest')return;G.score=[0,0,0];sync();render()}
 
 /* ---------- rede (PeerJS) ---------- */
-const net={peer:null,conn:null,room:null,status:'',send(d){try{this.conn&&this.conn.open&&this.conn.send(d)}catch(e){}},close(){try{this.peer&&this.peer.destroy()}catch(e){}this.peer=this.conn=null}};
+const net={peer:null,conn:null,room:null,status:'',role:null,tries:0,rt:0,send(d){try{this.conn&&this.conn.open&&this.conn.send(d)}catch(e){}},close(){clearTimeout(this.rt);this.role=null;const p=this.peer;this.peer=this.conn=null;try{p&&p.destroy()}catch(e){}}};
 const pid='velhabt-';
 function sync(){if(G&&G.mode==='host')net.send({t:'state',G})}
 function toast(m){const d=document.createElement('div');d.className='toast';d.textContent=m;document.body.appendChild(d);setTimeout(()=>d.remove(),2200)}
-function host(){
-  net.close();const letters='ABCDEFGHJKLMNPQRSTUVWXYZ';net.room=Array.from({length:4},()=>letters[Math.floor(Math.random()*letters.length)]).join('');
-  net.status='conectando';screen='wait';render();
-  net.peer=new Peer(pid+net.room);
-  net.peer.on('open',()=>{net.status='ok';render()});
-  net.peer.on('error',e=>{if(e.type==='unavailable-id'){host()}else{net.status='erro';render()}});
-  net.peer.on('connection',c=>{
-    if(net.conn&&net.conn.open&&G){c.on('open',()=>{c.send({t:'full'});setTimeout(()=>c.close(),300)});return}
-    net.conn=c;
-    c.on('open',()=>{});
-    c.on('data',d=>{
-      if(d.t==='hello'){const me=LS.get('nome','Eu')||'Eu';
-        if(!G||screen!=='game')newGame('host',[me,d.name||'Convidado']);else{G.names[1]=d.name||G.names[1];render()}
-        toast((d.name||'Convidado')+' entrou!');sync()}
-      else if(d.t==='move'&&G&&G.turn===1)play(d.i,true);
-      else if(d.t==='again'&&G&&G.result)again(true);
-    });
-    c.on('close',()=>{if(screen==='game')toast('O outro jogador saiu');net.conn=null;render()});
+function hostConn(c){
+  c.on('data',d=>{
+    if(d.t==='hello'){
+      if(net.conn&&net.conn!==c&&net.conn.open&&net.conn.gid!==d.gid&&G){c.send({t:'full'});setTimeout(()=>c.close(),300);return}
+      if(net.conn&&net.conn!==c){try{net.conn.close()}catch(e){}}
+      net.conn=c;c.gid=d.gid;const me=LS.get('nome','Eu')||'Eu';
+      if(!G||screen!=='game'){newGame('host',[me,d.name||'Convidado']);toast((d.name||'Convidado')+' entrou!')}
+      else{G.names[1]=d.name||G.names[1];toast(G.names[1]+' voltou!')}
+      sync();render()}
+    else if(c!==net.conn)return;
+    else if(d.t==='move'&&G&&G.turn===1)play(d.i,true);
+    else if(d.t==='again'&&G&&G.result)again(true);
   });
+  c.on('close',()=>{if(c===net.conn){net.conn=null;if(screen==='game')render()}});
+}
+function hostPeer(){
+  try{net.peer&&net.peer.destroy()}catch(e){}
+  const p=new Peer(pid+net.room);net.peer=p;net.status='conectando';
+  p.on('open',()=>{net.status='ok';net.tries=0;render()});
+  p.on('disconnected',()=>{if(p===net.peer&&!p.destroyed){net.status='conectando';render();setTimeout(()=>{try{p.reconnect()}catch(e){}},800)}});
+  p.on('error',e=>{if(p!==net.peer)return;
+    // código ainda preso no servidor: tenta de novo com o MESMO código
+    if(e.type==='unavailable-id'||e.type==='network'||e.type==='server-error'||e.type==='socket-error'||e.type==='socket-closed'){
+      net.status='conectando';render();clearTimeout(net.rt);net.rt=setTimeout(()=>{if(net.role==='host'&&p===net.peer)hostPeer()},2500)}
+  });
+  p.on('connection',hostConn);
+}
+function host(){
+  net.close();net.role='host';const letters='ABCDEFGHJKLMNPQRSTUVWXYZ';
+  net.room=Array.from({length:4},()=>letters[Math.floor(Math.random()*letters.length)]).join('');
+  screen='wait';hostPeer();render();
+}
+const gid=LS.get('gid',null)||(()=>{const g=Math.random().toString(36).slice(2);LS.set('gid',g);return g})();
+function guestConnect(){
+  const p=net.peer;if(!p||p.destroyed)return;
+  const c=p.connect(pid+net.room,{reliable:true});
+  c.on('open',()=>{if(net.conn&&net.conn!==c){try{net.conn.close()}catch(e){}}net.conn=c;net.status='ok';c.send({t:'hello',name:LS.get('nome','')||'Convidado',gid})});
+  c.on('data',d=>{if(c!==net.conn)return;
+    if(d.t==='full'){net.status='cheia';net.role=null;render();return}
+    if(d.t==='state'){const prev=G;G=d.G;G.mode='guest';G.me=1;screen='game';net.everIn=true;
+      if(prev&&G.board.filter(v=>v!==null).length>prev.board.filter(v=>v!==null).length){
+        const w=G.result;if(w&&!(prev.result)){if(w.p==='draw')sfx.draw();else if(w.p===1){sfx.win();setTimeout(confetti,250)}else sfx.lose();buzz([60,40,60])}
+        else{const last=G.board.findIndex((v,i)=>v!==prev.board[i]);(G.board[last]===0?sfx.x:sfx.o)();buzz(15)}}
+      render()}
+  });
+  c.on('close',()=>{if(c===net.conn){net.conn=null;if(net.role==='guest'){render();retryGuest()}}});
+}
+function retryGuest(){clearTimeout(net.rt);net.rt=setTimeout(()=>{if(net.role!=='guest'||(net.conn&&net.conn.open))return;guestPeer()},2000)}
+function guestPeer(){
+  try{net.peer&&net.peer.destroy()}catch(e){}
+  const p=new Peer();net.peer=p;
+  p.on('open',guestConnect);
+  p.on('disconnected',()=>{if(p===net.peer&&!p.destroyed)setTimeout(()=>{try{p.reconnect()}catch(e){}},800)});
+  p.on('error',e=>{if(p!==net.peer)return;
+    if(e.type==='peer-unavailable'&&screen!=='game'&&!net.everIn){net.status='nosala';render();retryGuest();return}
+    retryGuest()});
 }
 function join(code){
   code=(code||'').toUpperCase().replace(/[^A-Z]/g,'');if(code.length!==4){toast('Código tem 4 letras');return}
-  net.close();net.room=code;net.status='conectando';screen='joining';render();
-  net.peer=new Peer();
-  net.peer.on('error',e=>{net.status=e.type==='peer-unavailable'?'nosala':'erro';render()});
-  net.peer.on('open',()=>{
-    const c=net.peer.connect(pid+code,{reliable:true});net.conn=c;
-    c.on('open',()=>c.send({t:'hello',name:LS.get('nome','')||'Convidado'}));
-    c.on('data',d=>{
-      if(d.t==='full'){net.status='cheia';render();return}
-      if(d.t==='state'){const prev=G;G=d.G;G.mode='guest';G.me=1;screen='game';
-        if(prev&&G.board.filter(v=>v!==null).length>prev.board.filter(v=>v!==null).length){
-          const w=G.result;if(w&&!(prev.result)){if(w.p==='draw')sfx.draw();else if(w.p===1){sfx.win();setTimeout(confetti,250)}else sfx.lose();buzz([60,40,60])}
-          else{const last=G.board.findIndex((v,i)=>v!==prev.board[i]);(G.board[last]===0?sfx.x:sfx.o)();buzz(15)}}
-        render()}
-    });
-    c.on('close',()=>{if(screen==='game'){toast('A sala fechou');}});
-  });
+  net.close();net.everIn=false;net.role='guest';net.room=code;net.status='conectando';screen='joining';render();guestPeer();
 }
+// quando volta do WhatsApp (ou de outro app), reconecta sozinho
+function wake(){
+  if(document.hidden||!net.role)return;
+  const p=net.peer;
+  if(net.role==='host'){if(!p||p.destroyed)hostPeer();else if(p.disconnected){try{p.reconnect()}catch(e){hostPeer()}}}
+  else if(!(net.conn&&net.conn.open)){if(p&&p.open&&!p.disconnected)guestConnect();else guestPeer()}
+  setTimeout(()=>{if(net.role==='host'&&net.peer&&!net.peer.open)hostPeer()},4000);
+}
+document.addEventListener('visibilitychange',wake);window.addEventListener('pageshow',wake);window.addEventListener('focus',wake);
+function share(){const url=joinUrl(),text=`Bora jogar Jogo da Velha! ❌⭕\nCódigo da sala: ${net.room}\n${url}`;
+  if(navigator.share){navigator.share({title:'Jogo da Velha',text}).catch(()=>{})}
+  else location.href='https://wa.me/?text='+encodeURIComponent(text)}
+function shareWa(){window.open('https://wa.me/?text='+encodeURIComponent(`Bora jogar Jogo da Velha! ❌⭕\nCódigo da sala: ${net.room}\n${joinUrl()}`),'_blank')}
 const joinUrl=()=>location.origin+location.pathname+'?sala='+net.room;
 function qrSVG(){try{const q=qrcode(0,'M');q.addData(joinUrl());q.make();return q.createSvgTag({cellSize:5,margin:2,scalable:true})}catch(e){return '<p style="color:#000">QR indisponível</p>'}}
 
@@ -191,9 +226,12 @@ function render(){
     <label style="margin-top:16px">Ou entre numa sala com o código</label>
     <div class="row"><input id="code" maxlength="4" placeholder="ABCD" value="${esc(sala)}" style="text-transform:uppercase;letter-spacing:6px;text-align:center;font-weight:800"><button class="gold" style="flex:.6" onclick="H.join()">🔑 Entrar</button></div></div>`;return}
   if(screen==='wait'){app.innerHTML=`<button class="back" onclick="H.home()">‹ Sair</button><div class="card" style="text-align:center"><h2 style="margin-top:0">Esperando o outro jogador…</h2>
-    ${net.status==='erro'?'<p style="color:#ffb0b0">Sem conexão com o servidor. Confira a internet e tente de novo.</p><button class="green" onclick="H.host()">Tentar de novo</button>':
-    `<div class="qr">${qrSVG()}</div><div class="code">Leia o QR com a câmera do celular<br>ou digite o código<b>${net.room}</b></div>${net.status==='ok'?'':'<p style="opacity:.7">Conectando…</p>'}`}</div>`;return}
-  if(screen==='joining'){const m={conectando:'Entrando na sala '+net.room+'…',nosala:'Sala '+net.room+' não encontrada.',cheia:'Essa sala já tem 2 jogadores.',erro:'Sem conexão. Confira a internet.'};
+    <div class="qr">${qrSVG()}</div><div class="code">Leia o QR com a câmera do celular<br>ou digite o código<b>${net.room}</b></div>
+    <p style="opacity:.8;font-size:14px;margin:6px 0">${net.status==='ok'?'🟢 Sala aberta':'🟡 Conectando…'}</p>
+    <button class="big green" style="text-align:center" onclick="shareWa()">💬 Mandar no WhatsApp</button>
+    <button class="big" style="text-align:center;font-size:16px" onclick="share()">📤 Compartilhar de outro jeito</button>
+    <div style="font-size:13px;opacity:.7">Pode sair para o WhatsApp: quando voltar, a sala continua com o mesmo código.</div></div>`;return}
+  if(screen==='joining'){const m={conectando:'Entrando na sala '+net.room+'…',nosala:'Procurando a sala '+net.room+'… (o outro precisa estar com o jogo aberto)',cheia:'Essa sala já tem 2 jogadores.',erro:'Sem conexão. Confira a internet.'};
     app.innerHTML=`<button class="back" onclick="H.home()">‹ Voltar</button><div class="card" style="text-align:center"><h2 style="margin-top:0">${m[net.status]||m.conectando}</h2>${net.status==='conectando'?'':'<button class="gold" onclick="H.go(\'online\')">Digitar outro código</button>'}</div>`;return}
   if(screen==='game')renderGame();
 }
@@ -216,7 +254,7 @@ function renderGame(){
     <div class="pl d"><div class="p">🤝</div><div class="n">Velha</div><div class="s">${G.score[2]}</div></div>
     <div class="pl ${!r&&G.turn===1?'turn':''}"><div class="p">${P[1]}</div><div class="n">${esc(G.names[1])}</div><div class="s">${G.score[1]}</div></div>
   </div>
-  <div class="status">${off?'⚠️ Outro jogador desconectado':st}</div>
+  <div class="status">${off?'🟡 Reconectando…':st}</div>
   <div class="board">${G.board.map((v,i)=>`<div class="cell ${r&&r.line&&r.line.includes(i)?'win':''} ${v===null&&can?'ghost':''}" data-g="${P[G.turn]}" onclick="H.play(${i})">${v===null?'':`<span>${P[v]}</span>`}</div>`).join('')}${line}</div>
   <div class="actions">${r?`<button class="gold" onclick="H.again()">🔁 Jogar de novo</button>`:''}${G.mode!=='guest'?`<button onclick="H.resetScore()">🧹 Zerar placar</button>`:''}</div>`;
 }
