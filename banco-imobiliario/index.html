@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Banco">
+<meta name="theme-color" content="#0d3b2a">
+<link rel="manifest" href="manifest.json">
+<title>Banco Imobiliário</title>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#0d3b2a;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+button{font-family:inherit;cursor:pointer;border:0;font-weight:800}
+button:disabled{opacity:.4;cursor:default}
+input,select{font-family:inherit;-webkit-user-select:text;user-select:text}
+#app{position:fixed;inset:0}
+.money{font-variant-numeric:tabular-nums}
+
+/* ================= TABULEIRO (iPad) ================= */
+.host{position:absolute;inset:0;display:flex;background:radial-gradient(circle at 30% 30%,#17573e,#0a2d20 70%)}
+.bwrap{flex:1;display:grid;place-items:center;padding:10px;min-width:0;min-height:0}
+#board{position:relative;display:grid;grid-template-columns:1.55fr repeat(9,1fr) 1.55fr;grid-template-rows:1.55fr repeat(9,1fr) 1.55fr;
+  background:#cfe8d3;border:3px solid #111;box-shadow:0 18px 50px rgba(0,0,0,.55);color:#111}
+.sq{position:relative;border:1px solid #222;background:#e9f5ec;display:flex;overflow:hidden;cursor:pointer}
+.sq .band{flex:0 0 22%;position:relative;display:flex;align-items:center;justify-content:center;gap:2%;border:0 solid #222}
+.sq .in{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:4% 3%;min-width:0}
+.sq .nm{font-weight:800;font-size:.66em;line-height:1.08;text-transform:uppercase;letter-spacing:-.01em}
+.sq .pr{font-size:.66em;font-weight:700}
+.sq .ic{font-size:1.5em;line-height:1}
+.sq.bot{flex-direction:column}.sq.bot .band{border-bottom-width:1px}
+.sq.top{flex-direction:column-reverse}.sq.top .band{border-top-width:1px}
+.sq.lft{flex-direction:row-reverse}.sq.lft .band{flex-basis:20%;border-left-width:1px;flex-direction:column}
+.sq.rgt{flex-direction:row}.sq.rgt .band{flex-basis:20%;border-right-width:1px;flex-direction:column}
+.sq.lft .in,.sq.rgt .in{justify-content:center;gap:4%}
+.sq .own{position:absolute;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
+.sq.bot .own{left:0;right:0;bottom:0;height:.45em}.sq.top .own{left:0;right:0;top:0;height:.45em}.sq.lft .own{top:0;bottom:0;left:0;width:.45em}.sq.rgt .own{top:0;bottom:0;right:0;width:.45em}
+.sq.mort .in{background:repeating-linear-gradient(45deg,rgba(0,0,0,.08) 0 6px,transparent 6px 12px);opacity:.75}
+.sq.mort .in::after{content:"HIPOTECADA";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-30deg);font-size:.55em;font-weight:900;color:#b00;border:2px solid #b00;padding:1px 3px;background:#fff9;white-space:nowrap}
+.house{width:.75em;height:.75em;background:#1e9e3e;border:1.5px solid #063;border-radius:2px 2px 1px 1px;clip-path:polygon(50% 0,100% 40%,100% 100%,0 100%,0 40%)}
+.hotel{width:1.9em;height:.85em;background:#d62020;border:1.5px solid #600;border-radius:2px}
+.corner{flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:4%;font-weight:900}
+.corner .ic{font-size:2.6em}
+.corner .nm{font-size:.72em}
+.corner.go{background:#fff3c4}
+.corner.go .arrow{font-size:.62em;color:#b00;font-weight:900}
+.jailbox{position:absolute;right:0;top:0;width:68%;height:68%;background:#ff9a3c;border-left:2px solid #222;border-bottom:2px solid #222;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900}
+.jailbox .bars{font-size:1.9em;letter-spacing:-.15em}
+.jvis{position:absolute;left:4%;bottom:3%;font-size:.6em;font-weight:900;writing-mode:vertical-rl;transform:rotate(180deg)}
+.jvis2{position:absolute;left:30%;bottom:3%;font-size:.6em;font-weight:900}
+.sq.hl{box-shadow:inset 0 0 0 4px #ffcc00;z-index:2}
+.center{grid-area:2/2/11/11;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2.2%;padding:3%;
+  background:radial-gradient(circle,#e6f4e8,#c6e3cc);overflow:hidden}
+.logo{background:#d71920;color:#fff;font-weight:900;font-size:2.4em;padding:.15em .6em;border:4px solid #fff;outline:4px solid #d71920;transform:rotate(-8deg);letter-spacing:.02em;text-align:center;line-height:1;box-shadow:0 8px 20px rgba(0,0,0,.3);font-family:"Arial Black",Impact,sans-serif}
+.logo small{display:block;font-size:.38em;letter-spacing:.3em;margin-top:.15em}
+.dice{display:flex;gap:1.2em;margin-top:.6em}
+.die{width:3.3em;height:3.3em;background:#fff;border-radius:.6em;box-shadow:0 4px 0 #bbb,0 8px 14px rgba(0,0,0,.35);display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:.45em;border:1px solid #999}
+.die i{width:.62em;height:.62em;border-radius:50%;background:#111;place-self:center;visibility:hidden}
+.die i.on{visibility:visible}
+.die.dbl{box-shadow:0 4px 0 #bbb,0 0 0 4px #ffcc00,0 8px 14px rgba(0,0,0,.35)}
+.rolling .die{animation:shake .12s infinite}
+@keyframes shake{0%{transform:rotate(-14deg) translateY(-6px)}50%{transform:rotate(12deg) translateY(4px)}100%{transform:rotate(-8deg)}}
+.evt{font-weight:900;font-size:1.35em;text-align:center;color:#0b3020;max-width:90%;min-height:1.3em;text-wrap:balance}
+.turnline{font-size:1.05em;font-weight:800;color:#234;display:flex;align-items:center;gap:.4em}
+.logbox{font-size:.82em;color:#244;text-align:center;line-height:1.35;max-width:88%;opacity:.85}
+.tok{position:absolute;width:0;height:0;z-index:5;transition:left .17s ease-out,top .17s ease-out;pointer-events:none}
+.tok b{position:absolute;left:-.8em;top:-.8em;width:1.6em;height:1.6em;border-radius:50% 50% 45% 45%;border:2.5px solid #fff;box-shadow:0 3px 6px rgba(0,0,0,.6),inset 0 -4px 0 rgba(0,0,0,.25);display:block}
+.tok.cur b{animation:bob .9s ease-in-out infinite;box-shadow:0 0 0 3px #ffcc00,0 3px 6px rgba(0,0,0,.6),inset 0 -4px 0 rgba(0,0,0,.25)}
+.tok.jump{transition:left .5s ease-in-out,top .5s ease-in-out}
+@keyframes bob{50%{transform:translateY(-.35em)}}
+/* cartas */
+.sr{width:19em;max-width:92%;background:#fffdf3;border-radius:.8em;box-shadow:0 12px 30px rgba(0,0,0,.4);overflow:hidden;color:#222;text-align:center;animation:flip .5s ease-out}
+.sr h4{margin:0;padding:.45em;font-size:1.25em;font-weight:900;color:#fff;letter-spacing:.08em}
+.sr.s h4{background:#1e9e3e}.sr.r h4{background:#d62020}.sr.x h4{background:linear-gradient(90deg,#1e9e3e,#d62020)}
+.sr p{margin:.6em .8em;font-size:1.05em;font-weight:700;line-height:1.3}
+.sr .v{font-size:1.5em;font-weight:900;margin-bottom:.5em}
+@keyframes flip{from{transform:rotateY(90deg) scale(.6)}to{transform:none}}
+.deed{width:15em;max-width:92%;background:#fff;color:#111;border:2px solid #111;border-radius:.3em;padding:.35em;box-shadow:0 10px 26px rgba(0,0,0,.35);font-size:1em}
+.deed .hd{border:2px solid #111;text-align:center;padding:.35em .2em;margin-bottom:.35em}
+.deed .hd small{display:block;font-size:.6em;font-weight:800;letter-spacing:.12em}
+.deed .hd b{display:block;font-size:1.05em;font-weight:900;text-transform:uppercase;line-height:1.1}
+.deed table{width:100%;border-collapse:collapse;font-size:.78em}
+.deed td{padding:.12em .3em}.deed td:last-child{text-align:right;font-weight:800}
+.deed .ft{font-size:.72em;text-align:center;border-top:1px solid #999;margin-top:.3em;padding-top:.3em;line-height:1.35}
+.deed .ci{font-size:2.6em;text-align:center}
+/* lateral */
+.side{width:300px;flex:0 0 300px;background:rgba(0,0,0,.35);border-left:4px solid #d71920;padding:14px 12px 12px;display:flex;flex-direction:column;gap:10px;overflow:auto}
+.side h1{margin:0;font-size:22px;font-weight:900;line-height:1;color:#fff;text-align:center}
+.side h1 span{color:#ffcc00}
+.room{display:flex;align-items:center;gap:10px;background:#fff;color:#111;border-radius:12px;padding:8px}
+.room .qr{width:84px;height:84px;flex:0 0 84px}.room .qr svg{width:100%;height:100%}
+.room b{font-size:26px;letter-spacing:4px;display:block}
+.room small{font-size:12px;font-weight:700;color:#444;line-height:1.2;display:block}
+.pl{display:flex;align-items:center;gap:9px;background:rgba(255,255,255,.08);border-radius:12px;padding:8px 10px;border:2px solid transparent}
+.pl.cur{border-color:#ffcc00;background:rgba(255,204,0,.14)}
+.pl.out{opacity:.35;text-decoration:line-through}
+.pl .dot{width:26px;height:26px;border-radius:50%;border:2.5px solid #fff;flex:0 0 26px;box-shadow:0 2px 4px #0008}
+.pl .nm{font-weight:800;font-size:16px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl .nm small{display:block;font-size:11px;font-weight:700;opacity:.75;text-decoration:none}
+.pl .cash{font-weight:900;font-size:17px;color:#9cff9c}
+.pl .off{font-size:11px;color:#ff9b9b}
+.sbtn{background:rgba(255,255,255,.12);color:#fff;padding:9px 10px;border-radius:10px;font-size:14px}
+.stock{font-size:13px;font-weight:700;opacity:.85;text-align:center}
+/* lobby overlay */
+.ov{position:absolute;inset:0;background:rgba(5,25,18,.88);display:grid;place-items:center;z-index:20;padding:16px;overflow:auto}
+.lob{background:#fff;color:#111;border-radius:22px;padding:22px;display:grid;grid-template-columns:auto 1fr;gap:22px;max-width:900px;width:100%;box-shadow:0 20px 60px #000a}
+.lob .bigqr{width:min(36vh,300px);aspect-ratio:1}
+.lob .bigqr svg{width:100%;height:100%}
+.lob h2{margin:0 0 6px;font-size:30px;font-weight:900;color:#d71920}
+.lob .code{font-size:44px;font-weight:900;letter-spacing:8px}
+.lob .plist{display:grid;gap:8px;margin:10px 0}
+.lob .pli{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;background:#f1f1f1;border-radius:12px;padding:8px 10px}
+.lob .pli .dot{width:24px;height:24px;border-radius:50%;border:2px solid #333}
+.lob .pli button{margin-left:auto;background:#eee;color:#900;padding:6px 10px;border-radius:8px}
+.lob select{font-size:16px;padding:8px;border-radius:10px;border:2px solid #ccc;font-weight:700}
+.lob .go{background:#d71920;color:#fff;font-size:24px;padding:14px;border-radius:14px;width:100%;margin-top:8px}
+.lob .bot{background:#eee;color:#111;padding:10px 14px;border-radius:10px;font-size:16px}
+.lob .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px;font-weight:700}
+.popdeed{position:absolute;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;z-index:25}
+.popdeed .deed{font-size:22px}
+.rank{background:#fff;color:#111;border-radius:22px;padding:24px;min-width:min(520px,90vw);text-align:center}
+.rank h2{margin:0;font-size:34px;color:#d71920}
+.rank ol{text-align:left;font-size:22px;font-weight:800;line-height:1.6}
+.fsbtn{position:fixed;right:8px;bottom:8px;z-index:30;background:rgba(0,0,0,.5);color:#fff;padding:7px 10px;border-radius:10px;font-size:13px}
+@media (orientation:portrait){.host{flex-direction:column}.side{width:auto;flex:1 1 auto;border-left:0;border-top:4px solid #d71920;flex-direction:row;flex-wrap:wrap;align-content:flex-start}.side>*{flex:1 1 45%}.lob{grid-template-columns:1fr}}
+
+/* ================= CELULAR ================= */
+.ph{position:absolute;inset:0;display:flex;flex-direction:column;background:linear-gradient(#0f4a34,#082c1f);padding-top:env(safe-area-inset-top)}
+.phead{display:flex;align-items:center;gap:12px;padding:12px 14px 10px;background:rgba(0,0,0,.25)}
+.phead .dot{width:38px;height:38px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 6px #0009;flex:0 0 38px}
+.phead .who{flex:1;min-width:0}
+.phead .who b{display:block;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.phead .who small{font-size:12px;opacity:.8;font-weight:700}
+.phead .bal{font-size:28px;font-weight:900;color:#9cff9c;text-shadow:0 2px 0 #0006}
+.phead .bal.pop{animation:pop .5s}
+@keyframes pop{40%{transform:scale(1.25)}}
+.tabs{display:flex;gap:6px;padding:8px 10px 0}
+.tabs button{flex:1;background:rgba(255,255,255,.1);color:#fff;padding:10px 4px;border-radius:12px 12px 0 0;font-size:14px}
+.tabs button.on{background:#fff;color:#0b3020}
+.pbody{flex:1;overflow:auto;background:#fff;color:#111;padding:14px 14px calc(18px + env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch}
+.ban{border-radius:14px;padding:12px 14px;font-weight:900;font-size:18px;text-align:center;margin-bottom:12px}
+.ban.my{background:#ffcc00;color:#111;animation:glow 1.2s ease-in-out infinite}
+.ban.ot{background:#eef3ef;color:#345}
+@keyframes glow{50%{box-shadow:0 0 0 5px rgba(255,204,0,.35)}}
+.big{display:block;width:100%;font-size:22px;padding:18px;border-radius:16px;margin:10px 0;color:#fff;background:#d71920;box-shadow:0 5px 0 #8a0d12}
+.big:active{transform:translateY(3px);box-shadow:0 2px 0 #8a0d12}
+.big.g{background:#1e9e3e;box-shadow:0 5px 0 #0b5d22}
+.big.gr{background:#7b8a82;box-shadow:0 5px 0 #4b5650}
+.big.y{background:#ffb400;color:#111;box-shadow:0 5px 0 #a26f00}
+.mid{display:flex;flex-direction:column;align-items:center;gap:10px}
+.pdice{display:flex;gap:14px;font-size:11px;margin:4px 0}
+.pmsg{font-weight:800;font-size:16px;text-align:center;color:#234}
+.where{font-size:13px;color:#567;text-align:center;font-weight:700}
+.plog{font-size:13px;color:#456;line-height:1.45;margin-top:14px;border-top:1px solid #ddd;padding-top:10px}
+.prop{border:2px solid #ddd;border-radius:14px;margin-bottom:10px;overflow:hidden}
+.prop .ph1{display:flex;align-items:center;gap:10px;padding:10px 12px}
+.prop .cb{width:14px;align-self:stretch;border-radius:4px;flex:0 0 14px}
+.prop .t{flex:1;min-width:0}
+.prop .t b{display:block;font-size:16px}
+.prop .t small{font-size:12px;color:#567;font-weight:700}
+.prop .hs{display:flex;gap:3px;font-size:16px}
+.prop .acts{display:flex;gap:6px;padding:0 12px 10px;flex-wrap:wrap}
+.prop .acts button{flex:1 1 30%;padding:10px 6px;border-radius:10px;font-size:13px;background:#eef3ef;color:#123}
+.prop .acts button.b{background:#1e9e3e;color:#fff}
+.prop.m{opacity:.7;background:repeating-linear-gradient(45deg,#fff 0 8px,#f5eaea 8px 16px)}
+.ptitle{font-weight:900;font-size:13px;color:#567;text-transform:uppercase;letter-spacing:.06em;margin:14px 0 8px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{display:flex;align-items:center;gap:6px;padding:9px 12px;border-radius:999px;background:#eef3ef;color:#123;font-size:15px}
+.chip.on{background:#0b3020;color:#fff}
+.chip .d{width:16px;height:16px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #0004}
+.chk{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;background:#f4f6f5;margin-bottom:6px;font-weight:700;font-size:15px}
+.chk input{width:22px;height:22px}
+.chk .cb{width:10px;height:22px;border-radius:3px}
+.cashin{width:100%;font-size:20px;padding:10px;border-radius:10px;border:2px solid #ccc;font-weight:800}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px;z-index:40}
+.modal .box{background:#fff;color:#111;border-radius:20px;padding:18px;width:100%;max-width:420px;max-height:88vh;overflow:auto}
+.modal h3{margin:0 0 10px;font-size:22px}
+.debt{background:#d62020;color:#fff;border-radius:14px;padding:12px;margin-bottom:12px;font-weight:800}
+.debt button{background:#fff;color:#d62020;padding:10px 12px;border-radius:10px;margin:8px 6px 0 0;font-size:15px}
+.warn{background:#ff9b9b;color:#600;text-align:center;font-weight:800;font-size:13px;padding:4px}
+.join{position:absolute;inset:0;overflow:auto;padding:30px 20px;display:flex;flex-direction:column;gap:14px;align-items:stretch;max-width:460px;margin:0 auto}
+.join h1{text-align:center;margin:0}
+.join input{font-size:20px;padding:14px;border-radius:14px;border:0;font-weight:800}
+.colors{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.colors button{width:54px;height:54px;border-radius:50%;border:4px solid rgba(255,255,255,.35)}
+.colors button.on{border-color:#ffcc00;transform:scale(1.12)}
+.colors button.tk{opacity:.2}
+.toast{position:fixed;left:50%;top:calc(130px + env(safe-area-inset-top));transform:translateX(-50%);background:#111d;color:#fff;font-weight:800;padding:10px 16px;border-radius:12px;z-index:50;max-width:90vw;text-align:center}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+/* ================= DADOS DO JOGO (Banco Imobiliário clássico — Estrela) ================= */
+const COLORS={azul:'#1f63d6',verde:'#18a34a',vermelho:'#e02424',amarelo:'#f5c400',preto:'#1b1b1b',branco:'#f4f4f4'};
+const CNAME={azul:'Azul',verde:'Verde',vermelho:'Vermelho',amarelo:'Amarelo',preto:'Preto',branco:'Branco'};
+const GROUPS={rosa:'#d17ccf',azc:'#4fc3f0',roxo:'#7e45a8',lar:'#f2862a',verm:'#e23b32',ama:'#f3d22a',verde:'#1f9d45',aze:'#1d48a8'};
+// p=preço r=[aluguel,1 casa,2,3,4,hotel] hc=preço da casa/hotel
+const PR=(n,p,r,hc,g,short)=>({t:'p',n,p,r,hc,g,s:short||n});
+const SQ=[
+ {t:'go',n:'Ponto de Partida'},
+ PR('Leblon',100,[6,30,90,270,400,500],50,'rosa'),
+ {t:'ch',n:'Sorte ou Revés'},
+ PR('Av. Presidente Vargas',60,[2,10,30,90,160,250],50,'rosa','Av. Pres. Vargas'),
+ PR('Av. Nossa Senhora de Copacabana',60,[2,10,30,90,160,250],50,'rosa','Av. N. Sra. de Copacabana'),
+ {t:'c',n:'Companhia Ferroviária',p:200,m:50,ic:'🚂',s:'Cia. Ferroviária'},
+ PR('Av. Brigadeiro Faria Lima',240,[20,100,300,750,925,1100],150,'azc','Av. Brig. Faria Lima'),
+ {t:'c',n:'Companhia de Viação',p:200,m:50,ic:'🚌',s:'Cia. de Viação'},
+ PR('Av. Rebouças',220,[18,90,250,700,875,1050],150,'azc'),
+ PR('Av. 9 de Julho',220,[18,90,250,700,875,1050],150,'azc'),
+ {t:'jail',n:'Prisão'},
+ PR('Av. Europa',200,[16,80,220,600,800,1000],100,'roxo'),
+ {t:'ch',n:'Sorte ou Revés'},
+ PR('Rua Augusta',180,[14,70,200,550,750,950],100,'roxo'),
+ PR('Av. Pacaembu',180,[14,70,200,550,750,950],100,'roxo'),
+ {t:'c',n:'Companhia de Táxi',p:150,m:40,ic:'🚕',s:'Cia. de Táxi'},
+ {t:'ch',n:'Sorte ou Revés'},
+ PR('Interlagos',350,[35,175,500,1100,1300,1500],200,'lar'),
+ {t:'div',n:'Lucros ou Dividendos'},
+ PR('Morumbi',400,[50,200,600,1400,1700,2000],200,'lar'),
+ {t:'free',n:'Parada Livre'},
+ PR('Flamengo',120,[8,40,100,300,450,600],50,'verm'),
+ {t:'ch',n:'Sorte ou Revés'},
+ PR('Botafogo',100,[6,30,90,270,400,500],50,'verm'),
+ {t:'tax',n:'Imposto de Renda'},
+ {t:'c',n:'Companhia de Navegação',p:150,m:40,ic:'🚢',s:'Cia. de Navegação'},
+ PR('Av. Brasil',160,[12,60,180,500,700,900],100,'ama'),
+ {t:'ch',n:'Sorte ou Revés'},
+ PR('Av. Paulista',140,[10,50,150,450,625,750],100,'ama'),
+ PR('Jardim Europa',140,[12,60,180,500,700,900],100,'ama'),
+ {t:'gojail',n:'Vá para a Prisão'},
+ PR('Copacabana',260,[22,110,330,800,975,1150],150,'verde'),
+ {t:'c',n:'Companhia de Aviação',p:200,m:50,ic:'✈️',s:'Cia. de Aviação'},
+ PR('Av. Vieira Souto',320,[28,150,450,1000,1200,1400],200,'verde'),
+ PR('Av. Atlântica',300,[26,130,390,900,1100,1275],200,'verde'),
+ {t:'c',n:'Companhia de Táxi Aéreo',p:200,m:50,ic:'🚁',s:'Cia. de Táxi Aéreo'},
+ PR('Ipanema',300,[26,130,390,900,1100,1275],200,'verde'),
+ {t:'ch',n:'Sorte ou Revés'},
+ PR('Jardim Paulista',280,[24,120,360,850,1025,1200],150,'aze'),
+ PR('Brooklin',260,[22,110,330,800,975,1150],150,'aze'),
+];
+SQ.forEach((s,i)=>{if(!s.s)s.s=s.n;s.i=i});
+const GRP={};SQ.forEach((s,i)=>{if(s.t==='p')(GRP[s.g]=GRP[s.g]||[]).push(i)});
+// k: tipo; v: valor
+const CARDS=[
+ ['Sua empresa foi multada por poluir demais.','pague',200],
+ ['O dia do seu casamento chegou! Receba os presentes: cada jogador lhe paga $50.','presente',50],
+ ['Você reformou sua casa.','pague',50],
+ ['Seu livro será publicado por uma grande editora.','receba',50],
+ ['SAÍDA LIVRE DA PRISÃO. Guarde este cartão para quando precisar, ou negocie-o.','livre',0],
+ ['Vá para a prisão, sem passar pelo Ponto de Partida.','prisao',0],
+ ['Avance até o Ponto de Partida e receba $200.','inicio',0],
+ ['Suas ações na bolsa de valores estão em alta.','receba',100],
+ ['Você vai começar um curso de MBA e ganhou desconto para pagar à vista.','pague',20],
+ ['Férias com a família.','pague',20],
+ ['Recebeu o prêmio de profissional do ano.','receba',10],
+ ['Jogue os dados novamente!','dados',0],
+ ['Sua empresa vai patrocinar uma expedição à Antártida.','pague',50],
+ ['Vendeu parte da sua empresa para um investidor.','receba',75],
+ ['Apostou no cavalo azarão e ganhou!','receba',100],
+ ['A falta de chuva prejudicou a colheita.','pague',45],
+ ['Recebeu uma herança inesperada.','receba',75],
+ ['Seu filho decidiu fazer intercâmbio.','pague',20],
+ ['Sua casa será desapropriada para a construção do metrô e você ganhará uma gorda indenização.','receba',60],
+ ['Venceu a licitação para uma grande obra.','receba',150],
+ ['Seu iate afundou, mas você tinha seguro!','receba',25],
+ ['Seus funcionários entraram em greve.','pague',30],
+ ['Comprou uma obra de arte falsificada.','pague',22],
+ ['Seu jatinho precisa de manutenção.','pague',9],
+ ['Renovou a frota de carros da sua empresa.','pague',100],
+ ['Ganhou sozinho na loteria!','receba',80],
+ ['Atualizou os computadores da sua empresa.','pague',30],
+ ['Um navio afundou com suas mercadorias (e não tinha seguro).','pague',40],
+ ['A produção de leite das suas fazendas ficou abaixo do esperado.','pague',60],
+ ['Tirou o primeiro lugar no torneio de golfe.','receba',100],
+ ['Jogue os dados: se a soma for PAR é SORTE, receba $100. Se for ÍMPAR é REVÉS, pague $100.','par',100],
+].map(([txt,k,v],id)=>({id,txt,k,v,kind:['pague','prisao'].includes(k)?'r':k==='par'?'x':'s'}));
+const LIVRE=CARDS.findIndex(c=>c.k==='livre');
+const START_BONUS=200,TAX=200,DIV=200,JAIL_FINE=50;
+
+/* ================= UTIL ================= */
+const $=n=>'$ '+Math.round(n).toLocaleString('pt-BR');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const params=new URLSearchParams(location.search);
+const app=document.getElementById('app');
+let _ac=null;function ac(){try{if(!_ac)_ac=new (window.AudioContext||window.webkitAudioContext)();if(_ac.state==='suspended')_ac.resume();return _ac}catch(e){return null}}
+document.addEventListener('pointerdown',()=>ac(),{once:false,passive:true});
+function tone(fr,t0,dur,type='triangle',vol=.22){const a=ac();if(!a)return;const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.value=fr;g.gain.setValueAtTime(0,a.currentTime+t0);g.gain.linearRampToValueAtTime(vol,a.currentTime+t0+.01);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+t0+dur);o.connect(g);g.connect(a.destination);o.start(a.currentTime+t0);o.stop(a.currentTime+t0+dur+.05)}
+function noise(t0,dur,f=2500,vol=.5){const a=ac();if(!a)return;const n=a.sampleRate*dur|0,b=a.createBuffer(1,n,a.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,4);const s=a.createBufferSource();s.buffer=b;const fl=a.createBiquadFilter();fl.type='bandpass';fl.frequency.value=f;const g=a.createGain();g.gain.value=vol;s.connect(fl);fl.connect(g);g.connect(a.destination);s.start(a.currentTime+t0)}
+const SND={
+ dice(){for(let i=0;i<7;i++)noise(i*.075,.06,1800+Math.random()*1500,.6)},
+ step(){tone(660,0,.06,'square',.06)},
+ cash(){tone(1318,0,.08,'square',.1);tone(1760,.07,.25,'square',.1);noise(0,.12,6000,.25)},
+ pay(){tone(392,0,.15,'sawtooth',.1);tone(294,.12,.25,'sawtooth',.1)},
+ card(){noise(0,.18,3500,.4);tone(988,.12,.15,'triangle',.15)},
+ jail(){[0,.25,.5].forEach(t=>{tone(880,t,.12,'square',.12);tone(660,t+.12,.12,'square',.12)})},
+ turn(){tone(784,0,.12);tone(1046,.1,.2)},
+ win(){[523,659,784,1046].forEach((f,i)=>tone(f,i*.13,.35,'triangle',.25))},
+ build(){tone(523,0,.08,'square',.1);tone(784,.07,.12,'square',.1)},
+};
+function say(t){try{const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';u.rate=1.05;const v=speechSynthesis.getVoices().find(v=>/^pt.BR/i.test(v.lang))||speechSynthesis.getVoices().find(v=>/^pt/i.test(v.lang));if(v)u.voice=v;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
+let wl=null;function keepAwake(){const f=()=>{try{if(navigator.wakeLock&&!document.hidden)navigator.wakeLock.request('screen').then(l=>wl=l).catch(()=>{})}catch(e){}};f();document.addEventListener('visibilitychange',f)}
+function toggleFS(){const d=document,el=d.documentElement;if(d.fullscreenElement||d.webkitFullscreenElement){(d.exitFullscreen||d.webkitExitFullscreen).call(d);return}const f=el.requestFullscreen||el.webkitRequestFullscreen;if(f){try{const r=f.call(el);if(r&&r.catch)r.catch(()=>fsHelp())}catch(e){fsHelp()}}else fsHelp()}
+function fsHelp(){alert('Para tela cheia no iPad/iPhone:\n\n1. Toque em Compartilhar no Safari\n2. Escolha "Adicionar à Tela de Início"\n3. Abra pelo ícone "Banco".')}
+const PIPS={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+const dieHTML=(n,dbl)=>`<div class="die${dbl?' dbl':''}">${[...Array(9)].map((_,i)=>`<i class="${(PIPS[n]||[]).includes(i)?'on':''}"></i>`).join('')}</div>`;
+
+/* ---- regras puras (usadas pelo tabuleiro e pelos celulares) ---- */
+function groupOf(i){return GRP[SQ[i].g]||[]}
+function ownsGroup(S,pl,i){return groupOf(i).every(k=>S.own[k]&&S.own[k].o===pl)}
+function rentOf(S,i,diceSum){const s=SQ[i],o=S.own[i];if(!o||o.m)return 0;
+  if(s.t==='c')return s.m*(diceSum||0);
+  if(o.h>0)return s.r[o.h];
+  return s.r[0]*(ownsGroup(S,o.o,i)?2:0||1);}
+function mortVal(i){return Math.floor(SQ[i].p/2)}
+function unmortCost(i){return Math.round(mortVal(i)*1.2)}
+function canBuild(S,pl,i){const s=SQ[i],o=S.own[i];if(s.t!=='p'||!o||o.o!==pl||o.h>=5)return 'no';
+  if(!ownsGroup(S,pl,i))return 'Precisa ter todas as propriedades da cor';
+  const g=groupOf(i);if(g.some(k=>S.own[k].m))return 'Tem propriedade da cor hipotecada';
+  const mn=Math.min(...g.map(k=>S.own[k].h));if(o.h>mn)return 'Construa por igual nas outras primeiro';
+  if(o.h<4&&S.houses<=0)return 'O banco está sem casas';
+  if(o.h===4&&S.hotels<=0)return 'O banco está sem hotéis';
+  if(S.players[pl].cash<s.hc)return 'Dinheiro insuficiente';
+  return '';}
+function canSell(S,pl,i){const s=SQ[i],o=S.own[i];if(s.t!=='p'||!o||o.o!==pl||o.h<=0)return 'no';
+  const mx=Math.max(...groupOf(i).map(k=>S.own[k].h));if(o.h<mx)return 'Venda por igual: comece pela que tem mais';return '';}
+function canMort(S,pl,i){const o=S.own[i];if(!o||o.o!==pl||o.m)return 'no';if(SQ[i].t==='p'&&groupOf(i).some(k=>S.own[k]&&S.own[k].h>0))return 'Venda as casas da cor antes';return ''}
+function wealth(S,pl){let w=S.players[pl].cash;for(const k in S.own){const o=S.own[k];if(o.o!==pl)continue;const s=SQ[k];w+=o.m?mortVal(k):s.p;if(o.h)w+=s.hc*o.h}return w}
+
+/* ================= TABULEIRO (iPad = banco) ================= */
+function host(){
+  const KEY='banco_mesa_v1';
+  let S=null;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+  if(!S||!S.room){
+    const L='ABCDEFGHJKLMNPQRSTUVWXYZ';let c='';for(let i=0;i<4;i++)c+=L[Math.random()*L.length|0];
+    S={room:c,phase:'lobby',players:[],own:{},turn:0,dice:[1,1],dbl:0,again:false,pending:null,card:null,msg:'',log:[],debts:[],trade:null,houses:32,hotels:12,startCash:2458,limit:0,endsAt:0,deck:[],seq:0,ranking:null};
+  }
+  S.busy=false;S.rolling=false;
+  const conns=new Set();let peer=null,netOk=false,popDeed=null,menuOpen=false,lastDiceSeq=-1,lastCardSeq=-1;
+  const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+  const joinUrl=()=>location.origin+location.pathname+'?sala='+S.room;
+  const cur=()=>S.players[S.turn];
+  const nm=i=>S.players[i]?.name||'?';
+  const active=()=>S.players.map((p,i)=>i).filter(i=>!S.players[i].out);
+  function log(t){S.log.unshift(t);S.log=S.log.slice(0,40)}
+  function msg(t){S.msg=t;log(t)}
+  function online(i){const p=S.players[i];return p.bot||[...conns].some(c=>c.open&&c.pid===p.pid)}
+
+  /* ---- rede ---- */
+  function attach(c){
+    c.on('open',()=>{c.pid=c.metadata?.pid;for(const o of conns){if(o!==c&&o.pid===c.pid){try{o.close()}catch(e){}conns.delete(o)}}conns.add(c);sendTo(c);renderSide()});
+    c.on('close',()=>{conns.delete(c);renderSide()});
+    c.on('data',d=>{try{onData(c,d)}catch(e){console.error(e)}});
+  }
+  function startPeer(){
+    if(window.__MOCK__){window.__MOCK__.host(attach);netOk=true;return}
+    if(typeof Peer==='undefined'){setTimeout(startPeer,2000);return}
+    try{peer&&peer.destroy()}catch(e){}
+    netOk=false;peer=new Peer('bancobt-'+S.room);
+    peer.on('open',()=>{netOk=true;renderSide()});
+    peer.on('connection',c=>attach(c));
+    peer.on('disconnected',()=>{netOk=false;renderSide();setTimeout(()=>{try{if(!peer.destroyed)peer.reconnect()}catch(e){}},1500)});
+    peer.on('error',e=>{netOk=false;renderSide();if(['unavailable-id','network','server-error','socket-error','socket-closed'].includes(e.type))setTimeout(startPeer,e.type==='unavailable-id'?5000:3000)});
+  }
+  function pub(){const {deck,busy,...r}=S;r.online=S.players.map((p,i)=>online(i));return r}
+  function sendTo(c){if(!c.open)return;const me=S.players.findIndex(p=>p.pid===c.pid);try{c.send({t:'st',S:pub(),me})}catch(e){}}
+  function commit(){S.seq++;save();for(const c of conns)sendTo(c);render();setTimeout(botTick,50)}
+
+  function onData(c,d){
+    if(!d||!d.t)return;
+    const me=S.players.findIndex(p=>p.pid===c.pid);
+    if(d.t==='join'){
+      if(me>=0){S.players[me].name=String(d.name||'').slice(0,14)||S.players[me].name;commit();return}
+      if(S.phase!=='lobby'){try{c.send({t:'err',m:'O jogo já começou.'})}catch(e){}return}
+      if(S.players.length>=6){try{c.send({t:'err',m:'Mesa cheia (máx. 6).'})}catch(e){}return}
+      let col=d.color;if(!COLORS[col]||S.players.some(p=>p.color===col))col=Object.keys(COLORS).find(k=>!S.players.some(p=>p.color===k));
+      S.players.push(newPlayer(String(d.name||'Jogador').slice(0,14),col,c.pid,false));
+      SND.turn();commit();return}
+    if(d.t==='color'&&me>=0&&S.phase==='lobby'){if(COLORS[d.color]&&!S.players.some(p=>p.color===d.color)){S.players[me].color=d.color;commit()}return}
+    if(d.t==='leave'&&me>=0&&S.phase==='lobby'){S.players.splice(me,1);commit();return}
+    if(me<0)return;
+    act(me,d);
+  }
+  function newPlayer(name,color,pid,bot){return{name,color,pid,bot,cash:S.startCash,pos:0,jail:false,tries:0,free:0,out:false}}
+
+  /* ---- motor do jogo ---- */
+  function startGame(){
+    if(S.players.length<2)return;
+    S.players.forEach(p=>Object.assign(p,{cash:S.startCash,pos:0,jail:false,tries:0,free:0,out:false}));
+    S.own={};S.houses=32;S.hotels=12;S.deck=shuffle(CARDS.map(c=>c.id));S.log=[];S.debts=[];S.trade=null;S.card=null;S.pending=null;S.ranking=null;
+    S.turn=Math.random()*S.players.length|0;S.endsAt=S.limit?Date.now()+S.limit*60000:0;
+    msg(`Começou! ${nm(S.turn)} joga primeiro.`);say('Começou o jogo! '+nm(S.turn)+' joga primeiro.');
+    startTurn(true);
+  }
+  function startTurn(silent){
+    const p=cur();S.dbl=0;S.again=false;S.pending=null;
+    if(p.jail){
+      if(p.tries>=3){p.jail=false;p.tries=0;msg(`${p.name} pagou ${$(JAIL_FINE)} de fiança e saiu da prisão.`);charge(S.turn,JAIL_FINE,-1,'fiança');S.phase='roll'}
+      else{S.phase='jail';S.msg=`${p.name} está na prisão (tentativa ${p.tries+1} de 3).`}
+    }else{S.phase='roll';S.msg=`Vez de ${p.name}.`}
+    if(!silent)SND.turn();
+    commit();
+  }
+  function charge(i,amt,to,why){
+    if(amt<=0)return;const p=S.players[i];
+    if(p.cash>=amt){p.cash-=amt;if(to>=0)S.players[to].cash+=amt;return true}
+    S.debts.push({from:i,to,amt,why});log(`${p.name} deve ${$(amt)} (${why}) e não tem dinheiro suficiente.`);return false;
+  }
+  function give(i,amt){S.players[i].cash+=amt}
+  async function animDice(){S.rolling=true;render();SND.dice();await sleep(750);S.rolling=false}
+  async function move(n){
+    const p=cur();S.busy=true;
+    for(let k=0;k<n;k++){p.pos=(p.pos+1)%40;
+      if(p.pos===0){give(S.turn,START_BONUS);log(`${p.name} passou pelo Ponto de Partida e recebeu ${$(START_BONUS)}.`);SND.cash()}
+      else SND.step();
+      placeTokens();await sleep(230);}
+    S.busy=false;
+  }
+  function gotoJail(i){const p=S.players[i];p.pos=10;p.jail=true;p.tries=0;S.again=false;S.dbl=0;SND.jail();jumpTok(i)}
+  async function roll(pl){
+    if(S.busy||pl!==S.turn||S.debts.length||S.trade&&false)return;
+    const p=cur();
+    if(!(S.phase==='roll'||S.phase==='jail'||(S.phase==='after'&&S.again)))return;
+    const inJail=S.phase==='jail';
+    S.busy=true;S.phase='moving';S.card=null;S.pending=null;
+    const a=1+Math.random()*6|0,b=1+Math.random()*6|0;S.dice=[a,b];S.diceSeq=(S.diceSeq||0)+1;commit();
+    await animDice();S.busy=true;
+    const dbl=a===b,tot=a+b;
+    if(inJail){
+      if(dbl){p.jail=false;p.tries=0;msg(`${p.name} tirou dupla (${a}+${b}) e saiu da prisão!`);await move(tot);S.again=false;land(tot);}
+      else{p.tries++;msg(p.tries>=3?`${p.name} não tirou dupla. Na próxima vez paga ${$(JAIL_FINE)} e sai.`:`${p.name} não tirou dupla (${a}+${b}). Continua preso.`);S.again=false;S.phase='after'}
+      S.busy=false;commit();return;
+    }
+    if(dbl){S.dbl++;if(S.dbl>=3){msg(`${p.name} tirou 3 duplas seguidas e foi para a prisão!`);say('Três duplas! Vá para a prisão!');gotoJail(S.turn);S.phase='after';S.busy=false;commit();return}}
+    S.again=dbl;
+    S.msg=`${p.name} tirou ${a} + ${b} = ${tot}${dbl?' (dupla!)':''}`;commit();
+    await move(tot);
+    land(tot);S.busy=false;commit();
+  }
+  function land(tot){
+    const i=S.turn,p=cur(),s=SQ[p.pos];S.phase='after';
+    if(s.t==='p'||s.t==='c'){
+      const o=S.own[p.pos];
+      if(!o){S.pending=p.pos;S.phase='buy';msg(`${p.name} parou em ${s.n}. Comprar por ${$(s.p)}?`)}
+      else if(o.o===i)msg(`${p.name} parou em ${s.n} (é dele).`);
+      else if(o.m)msg(`${p.name} parou em ${s.n}, que está hipotecada. Não paga aluguel.`);
+      else{const r=rentOf(S,p.pos,tot);msg(`${p.name} pagou ${$(r)} de aluguel a ${nm(o.o)} (${s.n}).`);charge(i,r,o.o,'aluguel de '+s.n);SND.pay()}
+    }else if(s.t==='ch')drawCard();
+    else if(s.t==='tax'){msg(`${p.name} pagou ${$(TAX)} de Imposto de Renda.`);charge(i,TAX,-1,'Imposto de Renda');SND.pay()}
+    else if(s.t==='div'){give(i,DIV);msg(`${p.name} recebeu ${$(DIV)} de Lucros ou Dividendos.`);SND.cash()}
+    else if(s.t==='gojail'){msg(`${p.name} vai para a prisão!`);say('Vá para a prisão!');gotoJail(i)}
+    else if(s.t==='go')msg(`${p.name} parou no Ponto de Partida.`);
+    else if(s.t==='jail')msg(`${p.name} está só visitando a prisão.`);
+    else if(s.t==='free')msg(`${p.name} está na Parada Livre.`);
+  }
+  function drawCard(){
+    const i=S.turn,p=cur();if(!S.deck.length)S.deck=shuffle(CARDS.map(c=>c.id).filter(id=>id!==LIVRE||!S.players.some(q=>q.free)));
+    const id=S.deck.shift(),c=CARDS[id];if(c.k!=='livre')S.deck.push(id);
+    S.card={id,seq:(S.card?.seq||0)+1+(S.seq%1000),extra:''};SND.card();
+    const label=c.kind==='s'?'Sorte':'Revés';
+    switch(c.k){
+      case 'pague':msg(`${label}! ${p.name} pagou ${$(c.v)}.`);charge(i,c.v,-1,'Sorte ou Revés');break;
+      case 'receba':give(i,c.v);msg(`${label}! ${p.name} recebeu ${$(c.v)}.`);break;
+      case 'presente':msg(`Sorte! Cada jogador paga ${$(c.v)} de presente a ${p.name}.`);active().filter(j=>j!==i).forEach(j=>charge(j,c.v,i,'presente de casamento'));break;
+      case 'livre':p.free++;msg(`Sorte! ${p.name} ganhou o cartão Saída Livre da Prisão.`);break;
+      case 'prisao':msg(`Revés! ${p.name} vai para a prisão.`);say('Vá para a prisão!');gotoJail(i);break;
+      case 'inicio':p.pos=0;jumpTok(i);give(i,START_BONUS);msg(`Sorte! ${p.name} avançou até o Ponto de Partida e recebeu ${$(START_BONUS)}.`);break;
+      case 'dados':S.again=true;msg(`Sorte! ${p.name} joga os dados novamente.`);break;
+      case 'par':{const a=1+Math.random()*6|0,b=1+Math.random()*6|0,t=a+b;S.card.extra=`Saiu ${a} + ${b} = ${t}`;
+        if(t%2===0){give(i,c.v);msg(`Sorte! Saiu ${t} (par): ${p.name} recebeu ${$(c.v)}.`)}else{msg(`Revés! Saiu ${t} (ímpar): ${p.name} pagou ${$(c.v)}.`);charge(i,c.v,-1,'Sorte ou Revés')}break;}
+    }
+  }
+  function nextTurn(){
+    if(S.phase==='end')return;
+    if(S.endsAt&&Date.now()>=S.endsAt){endGame('Acabou o tempo!');return}
+    let n=S.turn;for(let k=0;k<S.players.length;k++){n=(n+1)%S.players.length;if(!S.players[n].out)break}
+    S.turn=n;startTurn();
+  }
+  function endGame(why){
+    const r=S.players.map((p,i)=>({i,name:p.name,color:p.color,w:p.out?-1:wealth(S,i)})).sort((a,b)=>b.w-a.w);
+    S.ranking=r;S.phase='end';S.msg=`${why} ${r[0].name} venceu!`;log(S.msg);say(r[0].name+' venceu o jogo!');SND.win();commit();
+  }
+  function bankrupt(i){
+    const p=S.players[i],d=S.debts.find(x=>x.from===i),to=d?d.to:-1;
+    let cash=p.cash;
+    for(const k in S.own){const o=S.own[k];if(o.o!==i)continue;const s=SQ[k];
+      if(o.h){cash+=Math.floor(s.hc/2)*o.h;if(o.h===5)S.hotels++;else S.houses+=o.h}
+      if(!o.m)cash+=mortVal(k);delete S.own[k]}
+    if(p.free){p.free=0;S.deck.push(LIVRE)}
+    if(to>=0&&!S.players[to].out)S.players[to].cash+=cash;
+    p.cash=0;p.out=true;p.jail=false;
+    S.debts=S.debts.filter(x=>x.from!==i).map(x=>x.to===i?{...x,to:-1}:x);
+    if(S.trade&&(S.trade.from===i||S.trade.to===i))S.trade=null;
+    msg(`${p.name} faliu!${to>=0?' Tudo o que tinha foi para '+nm(to)+'.':''} As propriedades voltaram para o banco.`);say(p.name+' faliu!');SND.pay();
+    if(active().length<=1){endGame('Só sobrou um jogador.');return true}
+    if(S.turn===i)S.skip=true;
+    afterDebts();return true;
+  }
+  function afterDebts(){if(S.debts.length)return;if(S.skip){S.skip=false;S.busy=false;nextTurn()}}
+
+  function act(i,d){
+    const p=S.players[i];if(!p||p.out||S.phase==='lobby'||S.phase==='end')return;
+    const a=d.a;
+    if(a==='roll'){roll(i);return}
+    if(a==='buy'&&i===S.turn&&S.phase==='buy'&&S.pending!=null){const s=SQ[S.pending];if(p.cash<s.p)return;p.cash-=s.p;S.own[S.pending]={o:i,h:0,m:false};msg(`${p.name} comprou ${s.n} por ${$(s.p)}.`);SND.cash();S.pending=null;S.phase='after';return commit()}
+    if(a==='skip'&&i===S.turn&&S.phase==='buy'){msg(`${p.name} não comprou ${SQ[S.pending].n}.`);S.pending=null;S.phase='after';return commit()}
+    if(a==='end'&&i===S.turn&&S.phase==='after'&&!S.again&&!S.debts.length&&!S.busy){nextTurn();return}
+    if(a==='free'&&i===S.turn&&S.phase==='jail'&&p.free>0){p.free--;S.deck.push(LIVRE);p.jail=false;p.tries=0;S.phase='roll';msg(`${p.name} usou o cartão Saída Livre da Prisão.`);return commit()}
+    if(a==='build'){const k=d.sq;if(i!==S.turn||S.busy)return;if(canBuild(S,i,k))return;const o=S.own[k],s=SQ[k];p.cash-=s.hc;
+      if(o.h===4){o.h=5;S.houses+=4;S.hotels--;msg(`${p.name} construiu um HOTEL em ${s.n}!`)}else{o.h++;S.houses--;msg(`${p.name} construiu a ${o.h}ª casa em ${s.n}.`)}SND.build();return commit()}
+    if(a==='sell'){const k=d.sq;if(canSell(S,i,k))return;const o=S.own[k],s=SQ[k],half=Math.floor(s.hc/2);
+      if(o.h===5){if(S.houses>=4){o.h=4;S.houses-=4;S.hotels++;give(i,half)}else{o.h=0;S.hotels++;give(i,half*5)}msg(`${p.name} vendeu o hotel de ${s.n} ao banco.`)}
+      else{o.h--;S.houses++;give(i,half);msg(`${p.name} vendeu uma casa de ${s.n} ao banco por ${$(half)}.`)}return commit()}
+    if(a==='mort'){const k=d.sq;if(canMort(S,i,k))return;S.own[k].m=true;give(i,mortVal(k));msg(`${p.name} hipotecou ${SQ[k].n} e recebeu ${$(mortVal(k))}.`);return commit()}
+    if(a==='unmort'){const k=d.sq,o=S.own[k];if(!o||o.o!==i||!o.m||p.cash<unmortCost(k))return;p.cash-=unmortCost(k);o.m=false;msg(`${p.name} resgatou a hipoteca de ${SQ[k].n} por ${$(unmortCost(k))}.`);return commit()}
+    if(a==='pay'){const x=S.debts[0];if(!x||x.from!==i||p.cash<x.amt)return;p.cash-=x.amt;if(x.to>=0)S.players[x.to].cash+=x.amt;S.debts.shift();msg(`${p.name} pagou ${$(x.amt)} (${x.why}).`);SND.pay();afterDebts();return commit()}
+    if(a==='bankrupt'){const x=S.debts[0];if(!x||x.from!==i)return;bankrupt(i);return commit()}
+    if(a==='propose'){if(S.trade)return;const t=d.trade;if(!t||t.to===i||!S.players[t.to]||S.players[t.to].out)return;
+      S.trade={from:i,to:t.to,gp:(t.gp||[]).map(Number),tp:(t.tp||[]).map(Number),gc:Math.max(0,t.gc|0),tc:Math.max(0,t.tc|0),gf:Math.min(t.gf|0,p.free),tf:Math.min(t.tf|0,S.players[t.to].free),id:Date.now()};
+      const e=tradeErr(S.trade);if(e){S.trade=null;return}msg(`${p.name} propôs um negócio a ${nm(t.to)}.`);return commit()}
+    if(a==='cancel'&&S.trade&&S.trade.from===i){S.trade=null;msg(`${p.name} cancelou a proposta.`);return commit()}
+    if(a==='decline'&&S.trade&&S.trade.to===i){msg(`${p.name} recusou o negócio de ${nm(S.trade.from)}.`);S.trade=null;return commit()}
+    if(a==='accept'&&S.trade&&S.trade.to===i){const e=tradeErr(S.trade);if(e){msg('Negócio cancelado: '+e);S.trade=null;return commit()}doTrade(S.trade);S.trade=null;SND.cash();return commit()}
+  }
+  function tradeErr(t){
+    const A=S.players[t.from],B=S.players[t.to];
+    if(!t.gp.length&&!t.tp.length&&!t.gc&&!t.tc&&!t.gf&&!t.tf)return 'proposta vazia';
+    for(const k of t.gp)if(!S.own[k]||S.own[k].o!==t.from)return 'propriedade não pertence';
+    for(const k of t.tp)if(!S.own[k]||S.own[k].o!==t.to)return 'propriedade não pertence';
+    for(const k of [...t.gp,...t.tp])if(SQ[k].t==='p'&&groupOf(k).some(g=>S.own[g]&&S.own[g].h>0))return 'venda as casas da cor antes de negociar '+SQ[k].n;
+    const feeA=t.tp.filter(k=>S.own[k].m).reduce((s,k)=>s+Math.round(mortVal(k)*.2),0),feeB=t.gp.filter(k=>S.own[k].m).reduce((s,k)=>s+Math.round(mortVal(k)*.2),0);
+    if(A.cash<t.gc+feeA-t.tc)return A.name+' não tem dinheiro';if(B.cash<t.tc+feeB-t.gc)return B.name+' não tem dinheiro';
+    if(A.free<t.gf||B.free<t.tf)return 'cartão Saída Livre indisponível';
+    t.feeA=feeA;t.feeB=feeB;return '';
+  }
+  function doTrade(t){const A=S.players[t.from],B=S.players[t.to];
+    t.gp.forEach(k=>S.own[k].o=t.to);t.tp.forEach(k=>S.own[k].o=t.from);
+    A.cash+=t.tc-t.gc-t.feeA;B.cash+=t.gc-t.tc-t.feeB;A.free+=t.tf-t.gf;B.free+=t.gf-t.tf;
+    msg(`Negócio fechado entre ${A.name} e ${B.name}!`);say('Negócio fechado!')}
+
+  /* ---- robôs ---- */
+  let botBusy=false;
+  async function botTick(){
+    if(botBusy||S.busy||S.phase==='lobby'||S.phase==='end')return;
+    const x=S.debts[0];
+    const isB=i=>S.players[i]&&S.players[i].bot&&!S.players[i].out;
+    let who=-1,fn=null;
+    if(x&&isB(x.from)){who=x.from;fn=()=>botDebt(x.from,x.amt)}
+    else if(x)return;
+    else if(S.trade&&isB(S.trade.to)){fn=()=>{const t=S.trade,val=ks=>ks.reduce((s,k)=>s+SQ[k].p*(SQ[k].t==='p'&&groupOf(k).every(g=>t.tp.includes(g)||S.own[g]?.o===t.to)?2.5:1),0);
+      const get=val(t.gp)+t.gc+t.gf*50,givev=val(t.tp)+t.tc+t.tf*50;act(t.to,{a:get>givev*1.25?'accept':'decline'})}}
+    else if(isB(S.turn)){const i=S.turn,p=cur();
+      if(S.phase==='jail')fn=()=>act(i,{a:p.free?'free':'roll'});
+      else if(S.phase==='roll')fn=()=>act(i,{a:'roll'});
+      else if(S.phase==='buy')fn=()=>act(i,{a:p.cash-SQ[S.pending].p>=120?'buy':'skip'});
+      else if(S.phase==='after')fn=()=>{if(botBuild(i))return;if(S.again)act(i,{a:'roll'});else act(i,{a:'end'})};}
+    if(!fn)return;
+    botBusy=true;await sleep(1100);botBusy=false;
+    try{fn()}catch(e){console.error(e)}
+  }
+  function botBuild(i){const p=S.players[i];
+    for(const k in S.own){const o=S.own[k];if(o.o===i&&o.m&&p.cash-unmortCost(k)>500){act(i,{a:'unmort',sq:+k});return true}}
+    const cands=Object.keys(S.own).map(Number).filter(k=>!canBuild(S,i,k)&&p.cash-SQ[k].hc>=300).sort((a,b)=>S.own[a].h-S.own[b].h);
+    if(cands.length){act(i,{a:'build',sq:cands[0]});return true}return false}
+  function botDebt(i,amt){const p=S.players[i];
+    if(p.cash>=amt){act(i,{a:'pay'});return}
+    const mine=Object.keys(S.own).map(Number).filter(k=>S.own[k].o===i);
+    const s=mine.find(k=>!canSell(S,i,k));if(s!=null){act(i,{a:'sell',sq:s});return}
+    const m=mine.filter(k=>!canMort(S,i,k)).sort((a,b)=>SQ[a].p-SQ[b].p)[0];if(m!=null){act(i,{a:'mort',sq:m});return}
+    act(i,{a:'bankrupt'});
+  }
+
+  /* ---- desenho do tabuleiro ---- */
+  function cellPos(i){ // [linha,coluna] 1..11
+    if(i<=10)return[11,11-i];if(i<20)return[11-(i-10),1];if(i<=30)return[1,1+(i-20)];return[1+(i-30),11]}
+  function side(i){if(i%10===0)return 'c';if(i<10)return 'bot';if(i<20)return 'lft';if(i<30)return 'top';return 'rgt'}
+  function buildBoard(){
+    let h='';
+    SQ.forEach((s,i)=>{const [r,c]=cellPos(i),sd=side(i);
+      let inner='';
+      if(s.t==='go')inner=`<div class="ic">🏁</div><div class="nm">Ponto de<br>Partida</div><div class="arrow">RECEBA ${$(START_BONUS)}<br>◀◀◀</div>`;
+      else if(s.t==='jail')inner=`<div class="jailbox"><div class="bars">▮▮▮</div><div class="nm">PRISÃO</div></div><div class="jvis2">SÓ<br>VISITANDO</div>`;
+      else if(s.t==='free')inner=`<div class="ic">🅿️</div><div class="nm">Parada<br>Livre</div>`;
+      else if(s.t==='gojail')inner=`<div class="ic">👮</div><div class="nm">Vá para<br>a Prisão</div>`;
+      else if(s.t==='p')inner=`<div class="band" style="background:${GROUPS[s.g]}"></div><div class="in"><div class="nm">${esc(s.s)}</div><div class="pr">${$(s.p)}</div></div><div class="own" hidden></div>`;
+      else if(s.t==='c')inner=`<div class="in"><div class="nm">${esc(s.s)}</div><div class="ic">${s.ic}</div><div class="pr">${$(s.p)}</div></div><div class="own" hidden></div>`;
+      else if(s.t==='ch')inner=`<div class="in"><div class="nm">Sorte<br>ou<br>Revés</div><div class="ic" style="color:#d71920;font-weight:900">?</div></div>`;
+      else if(s.t==='tax')inner=`<div class="in"><div class="nm">Imposto<br>de Renda</div><div class="ic">💸</div><div class="pr">PAGUE<br>${$(TAX)}</div></div>`;
+      else if(s.t==='div')inner=`<div class="in"><div class="nm">Lucros ou<br>Dividendos</div><div class="ic">💰</div><div class="pr">RECEBA<br>${$(DIV)}</div></div>`;
+      const cls=sd==='c'?`sq corner ${s.t}`:`sq ${sd}`;
+      h+=`<div class="${cls}" id="sq${i}" style="grid-area:${r}/${c}" onclick="H.tap(${i})">${inner}</div>`;
+    });
+    h+=`<div class="center" id="center"></div>`;
+    h+=S.players.map((p,i)=>`<div class="tok" id="tok${i}"><b style="background:${COLORS[p.color]}"></b></div>`).join('');
+    return h;
+  }
+  let built=false,lastPlayersKey='';
+  function render(){
+    const pk=S.players.map(p=>p.color).join();
+    if(!built||pk!==lastPlayersKey){
+      app.innerHTML=`<div class="host"><div class="bwrap" id="bwrap"><div id="board">${buildBoard()}</div></div><div class="side" id="side"></div></div><button class="fsbtn" onclick="toggleFS()">⛶</button><div id="ovl"></div>`;
+      built=true;lastPlayersKey=pk;sizeBoard();
+    }
+    for(let i=0;i<40;i++){const s=SQ[i];if(s.t!=='p'&&s.t!=='c')continue;const el=document.getElementById('sq'+i),o=S.own[i];
+      const ow=el.querySelector('.own');if(o){ow.hidden=false;ow.style.background=COLORS[S.players[o.o].color]}else ow.hidden=true;
+      el.classList.toggle('mort',!!(o&&o.m));
+      if(s.t==='p'){const b=el.querySelector('.band');const h=o?o.h:0;b.innerHTML=h===5?'<div class="hotel"></div>':'<div class="house"></div>'.repeat(h)}
+      el.classList.toggle('hl',S.phase!=='lobby'&&S.players[S.turn]&&S.players[S.turn].pos===i&&!S.busy);
+    }
+    renderCenter();renderSide();placeTokens();renderOv();
+  }
+  function sizeBoard(){const w=document.getElementById('bwrap');if(!w)return;const b=document.getElementById('board');const sz=Math.floor(Math.min(w.clientWidth,w.clientHeight)-20);b.style.width=b.style.height=sz+'px';b.style.fontSize=(sz/62)+'px';placeTokens()}
+  addEventListener('resize',()=>setTimeout(sizeBoard,60));
+  function placeTokens(){
+    const b=document.getElementById('board');if(!b)return;
+    const by={};S.players.forEach((p,i)=>{if(p.out)return;const k=p.pos+(p.jail?'j':'');(by[k]=by[k]||[]).push(i)});
+    S.players.forEach((p,i)=>{const t=document.getElementById('tok'+i);if(!t)return;if(p.out){t.style.display='none';return}t.style.display='';
+      const el=document.getElementById('sq'+p.pos);if(!el)return;
+      const k=p.pos+(p.jail?'j':''),grp=by[k],n=grp.indexOf(i),cnt=grp.length;
+      let cx=el.offsetLeft+el.offsetWidth/2,cy=el.offsetTop+el.offsetHeight/2;
+      if(p.pos===10){if(p.jail){cx=el.offsetLeft+el.offsetWidth*.66;cy=el.offsetTop+el.offsetHeight*.34}else{cx=el.offsetLeft+el.offsetWidth*.16;cy=el.offsetTop+el.offsetHeight*.75}}
+      const fs=parseFloat(b.style.fontSize)||12,sp=fs*1.25;
+      const ang=cnt>1?(n/cnt)*Math.PI*2:0,rad=cnt>1?sp*(cnt>3?1.05:.8):0;
+      t.style.left=(cx+Math.cos(ang)*rad)+'px';t.style.top=(cy+Math.sin(ang)*rad)+'px';
+      t.classList.toggle('cur',S.phase!=='lobby'&&S.phase!=='end'&&i===S.turn);
+    });
+  }
+  function jumpTok(i){const t=document.getElementById('tok'+i);if(t){t.classList.add('jump');setTimeout(()=>t.classList.remove('jump'),600)}placeTokens()}
+  function deedHTML(i,big){const s=SQ[i];
+    if(s.t==='c')return `<div class="deed"><div class="hd"><small>TÍTULO DE POSSE</small><b>${esc(s.n)}</b></div><div class="ci">${s.ic}</div><table><tr><td>Preço</td><td>${$(s.p)}</td></tr><tr><td>Taxa</td><td>dados × ${$(s.m)}</td></tr><tr><td>Hipoteca</td><td>${$(mortVal(i))}</td></tr></table><div class="ft">Quem parar aqui paga o número dos dados multiplicado por ${$(s.m)}.</div></div>`;
+    return `<div class="deed"><div class="hd" style="background:${GROUPS[s.g]};color:${['ama','azc'].includes(s.g)?'#111':'#fff'}"><small>TÍTULO DE POSSE</small><b>${esc(s.n)}</b></div>
+    <table><tr><td>Aluguel</td><td>${$(s.r[0])}</td></tr><tr><td>Com 1 casa</td><td>${$(s.r[1])}</td></tr><tr><td>Com 2 casas</td><td>${$(s.r[2])}</td></tr><tr><td>Com 3 casas</td><td>${$(s.r[3])}</td></tr><tr><td>Com 4 casas</td><td>${$(s.r[4])}</td></tr><tr><td>Com HOTEL</td><td>${$(s.r[5])}</td></tr></table>
+    <div class="ft">Casas custam ${$(s.hc)} cada · Hotel ${$(s.hc)} + 4 casas<br>Hipoteca ${$(mortVal(i))} · Preço ${$(s.p)}<br>Com todas da cor, o aluguel sem casas dobra.</div></div>`}
+  const cardHTML=(c,extra)=>`<div class="sr ${c.kind}"><h4>${c.kind==='s'?'SORTE':c.kind==='r'?'REVÉS':'SORTE OU REVÉS'}</h4><p>${esc(c.txt)}</p>${c.v&&!['presente','par'].includes(c.k)?`<div class="v">${c.kind==='r'?'Pague':'Receba'} ${$(c.v)}</div>`:''}${extra?`<div class="v" style="font-size:1.1em">${esc(extra)}</div>`:''}</div>`;
+  function renderCenter(){
+    const el=document.getElementById('center');if(!el)return;
+    if(S.phase==='lobby'){el.innerHTML=`<div class="logo">BANCO<br>IMOBILIÁRIO</div>`;return}
+    const p=cur();let mid='';
+    if(S.phase==='buy'&&S.pending!=null)mid=deedHTML(S.pending);
+    else if(S.card&&!S.rolling&&S.phase!=='moving')mid=cardHTML(CARDS[S.card.id],S.card.extra);
+    else mid=`<div class="logo" style="font-size:1.9em">BANCO<br>IMOBILIÁRIO</div>`;
+    const [a,b]=S.rolling?[1+Math.random()*6|0,1+Math.random()*6|0]:S.dice;
+    const dbt=S.debts[0]?`<div class="evt" style="color:#b00">⚠️ ${esc(nm(S.debts[0].from))} precisa pagar ${$(S.debts[0].amt)} — vendendo ou hipotecando…</div>`:'';
+    const tr=S.trade?`<div class="turnline">🤝 ${esc(nm(S.trade.from))} propôs negócio a ${esc(nm(S.trade.to))}…</div>`:'';
+    el.innerHTML=`${mid}<div class="dice${S.rolling?' rolling':''}">${dieHTML(a,!S.rolling&&a===b)}${dieHTML(b,!S.rolling&&a===b)}</div>
+      <div class="turnline"><span style="width:1.1em;height:1.1em;border-radius:50%;background:${COLORS[p.color]};border:2px solid #fff;box-shadow:0 0 0 1px #000;display:inline-block"></span>Vez de ${esc(p.name)}${p.jail?' (preso)':''}</div>
+      <div class="evt">${esc(S.msg)}</div>${dbt}${tr}<div class="logbox">${S.log.slice(1,4).map(esc).join('<br>')}</div>`;
+    if(S.rolling){clearInterval(renderCenter.t);renderCenter.t=setInterval(()=>{if(!S.rolling){clearInterval(renderCenter.t);return}el.querySelector('.dice').innerHTML=dieHTML(1+Math.random()*6|0)+dieHTML(1+Math.random()*6|0)},90)}
+  }
+  function qrSVG(){try{const q=qrcode(0,'M');q.addData(joinUrl());q.make();return q.createSvgTag({cellSize:5,margin:2,scalable:true})}catch(e){return '<p style="color:#000">QR indisponível</p>'}}
+  function renderSide(){
+    const el=document.getElementById('side');if(!el)return;
+    const pls=S.players.map((p,i)=>{const n=Object.values(S.own).filter(o=>o.o===i).length;
+      return `<div class="pl ${i===S.turn&&S.phase!=='lobby'?'cur':''} ${p.out?'out':''}"><div class="dot" style="background:${COLORS[p.color]}"></div><div class="nm">${esc(p.name)}${p.bot?' 🤖':''}<small>${n} títulos${p.jail?' · 🔒 preso':''}${p.free?' · 🔑':''}${!online(i)&&!p.out?' · <span class="off">desconectado</span>':''}</small></div><div class="cash money">${p.out?'faliu':$(p.cash)}</div></div>`}).join('');
+    const tl=S.endsAt?Math.max(0,Math.round((S.endsAt-Date.now())/60000)):0;
+    el.innerHTML=`<h1>BANCO <span>IMOBILIÁRIO</span></h1>
+     ${S.phase!=='lobby'?`<div class="room"><div class="qr">${qrSVG()}</div><div><small>Entrar de novo / sala</small><b>${S.room}</b><small>${netOk?'🟢 online':'🔴 conectando…'}</small></div></div>`:''}
+     ${pls}
+     ${S.phase!=='lobby'?`<div class="stock">🏠 ${S.houses} casas · 🏨 ${S.hotels} hotéis no banco${S.endsAt?` · ⏱ ${tl} min`:''}</div>
+     <button class="sbtn" onclick="H.menu()">☰ Menu</button>`:''}`;
+  }
+  function renderOv(){
+    const ov=document.getElementById('ovl');if(!ov)return;
+    if(S.phase==='lobby'){
+      ov.innerHTML=`<div class="ov"><div class="lob"><div><div class="bigqr">${qrSVG()}</div><div style="text-align:center;font-weight:700;color:#555">Leia com a câmera do celular<br>ou digite o código:</div><div class="code" style="text-align:center">${S.room}</div><div style="text-align:center;font-size:13px;color:${netOk?'#1a7f37':'#b00'};font-weight:800">${netOk?'🟢 pronto para conectar':'🔴 conectando ao servidor…'}</div></div>
+       <div><h2>Banco Imobiliário</h2><div style="color:#555;font-weight:600">Este iPad é o tabuleiro e o banco. Cada jogador usa o próprio celular.</div>
+       <div class="plist">${S.players.map((p,i)=>`<div class="pli"><div class="dot" style="background:${COLORS[p.color]}"></div>${esc(p.name)}${p.bot?' 🤖':''}<button onclick="H.kick(${i})">✕</button></div>`).join('')||'<div style="color:#888;font-weight:700;padding:10px">Ninguém entrou ainda…</div>'}</div>
+       <div class="row"><button class="bot" onclick="H.addBot()" ${S.players.length>=6?'disabled':''}>+ 🤖 Robô</button>
+       <label>Tempo: <select onchange="H.setLimit(this.value)">${[[0,'Até sobrar 1 (regra oficial)'],[60,'1 hora'],[90,'1h30'],[120,'2 horas']].map(([v,t])=>`<option value="${v}" ${S.limit==v?'selected':''}>${t}</option>`).join('')}</select></label></div>
+       <div class="row" style="font-size:14px;color:#555">Cada jogador começa com ${$(S.startCash)} · 2 a 6 jogadores</div>
+       <button class="go" onclick="H.start()" ${S.players.length<2?'disabled':''}>▶ Começar</button></div></div></div>`;return}
+    if(S.phase==='end'&&S.ranking){ov.innerHTML=`<div class="ov"><div class="rank"><h2>🏆 ${esc(S.ranking[0].name)} venceu!</h2><ol>${S.ranking.map(r=>`<li><span style="color:${COLORS[r.color]};text-shadow:0 0 2px #000">●</span> ${esc(r.name)} — ${r.w<0?'faliu':$(r.w)}</li>`).join('')}</ol><button class="go" style="background:#d71920;color:#fff;font-size:20px;padding:12px 20px;border-radius:12px" onclick="H.newGame()">▶ Nova partida</button></div></div>`;return}
+    if(menuOpen){ov.innerHTML=`<div class="popdeed" onclick="if(event.target===this)H.menu()"><div class="rank"><h2>Menu</h2><div style="display:grid;gap:10px;margin-top:14px">
+      ${S.players.map((p,i)=>p.out?'':`<button class="sbtn" style="background:#eee;color:#111" onclick="H.toggleBot(${i})">${p.bot?'👤 Devolver para pessoa':'🤖 Robô joga por'} ${esc(p.name)}</button>`).join('')}
+      <button class="sbtn" style="background:#ffcc00;color:#111" onclick="H.finish()">🏁 Terminar agora e contar fortunas</button>
+      <button class="sbtn" style="background:#d71920" onclick="H.reset()">↺ Novo jogo (volta para o início)</button>
+      <button class="sbtn" style="background:#555" onclick="H.menu()">Fechar</button></div></div></div>`;return}
+    if(popDeed!=null){const o=S.own[popDeed];ov.innerHTML=`<div class="popdeed" onclick="H.tap(null)">${SQ[popDeed].t==='p'||SQ[popDeed].t==='c'?deedHTML(popDeed):`<div class="rank"><h2>${esc(SQ[popDeed].n)}</h2></div>`}${o?`<div style="position:absolute;bottom:8%;background:#fff;color:#111;padding:10px 16px;border-radius:12px;font-weight:800;font-size:20px">Dono: ${esc(nm(o.o))}${o.m?' · hipotecada':''}${o.h?` · ${o.h===5?'hotel':o.h+' casa(s)'}`:''}</div>`:''}</div>`;return}
+    ov.innerHTML='';
+  }
+  window.H={
+    tap(i){popDeed=i;renderOv()},
+    kick(i){S.players.splice(i,1);commit()},
+    addBot(){const nms=['Robô Zé','Robô Lia','Robô Tião','Robô Bia','Robô Duda','Robô Kiko'];const col=Object.keys(COLORS).find(k=>!S.players.some(p=>p.color===k));if(!col)return;
+      S.players.push(newPlayer(nms.find(n=>!S.players.some(p=>p.name===n))||'Robô',col,'bot'+Date.now(),true));commit()},
+    setLimit(v){S.limit=+v;commit()},
+    start(){ac();startGame()},
+    menu(){menuOpen=!menuOpen;renderOv()},
+    toggleBot(i){S.players[i].bot=!S.players[i].bot;menuOpen=false;commit()},
+    finish(){menuOpen=false;endGame('Fim de jogo!')},
+    reset(){if(!confirm('Apagar este jogo e voltar para a tela inicial?'))return;menuOpen=false;S.phase='lobby';S.players=S.players.filter(p=>!p.bot);S.own={};S.log=[];S.msg='';S.ranking=null;S.debts=[];S.trade=null;commit()},
+    newGame(){S.phase='lobby';S.ranking=null;S.own={};commit()},
+    _S:()=>S,_act:act,
+  };
+  keepAwake();render();startPeer();
+  setInterval(()=>{renderSide();botTick();if(S.endsAt&&S.phase!=='lobby'&&S.phase!=='end'&&Date.now()>=S.endsAt&&S.phase==='roll'&&!S.busy&&!S.debts.length)endGame('Acabou o tempo!')},4000);
+  if(S.phase==='moving'){S.phase='after'}
+  commit();
+}
+
+/* ================= CELULAR (JOGADOR) ================= */
+function phone(room){
+  let pid=localStorage.getItem('banco_pid');if(!pid){pid=Math.random().toString(36).slice(2,10);localStorage.setItem('banco_pid',pid)}
+  let peer=null,conn=null,S=null,me=-1,status='conectando',tab='jogo',err='',myColor=localStorage.getItem('banco_cor')||'',draft=null,openDeed=null,lastCash=null,lastTurnKey='',toastT=0,toastMsg='',lastLogTop='';
+  const send=d=>{if(window.__MOCK__)return window.__MOCK__.send(pid,d);if(conn&&conn.open)try{conn.send(d)}catch(e){}};
+  function connect(){
+    if(window.__MOCK__){window.__MOCK__.phone(pid,handle);status='ok';return}
+    if(typeof Peer==='undefined'){setTimeout(connect,1500);return}
+    try{peer&&peer.destroy()}catch(e){}
+    peer=new Peer();peer.on('open',openConn);peer.on('error',e=>{status=e&&e.type==='peer-unavailable'?'nosala':'off';draw();setTimeout(()=>{if(status!=='ok')openConn()},3000)});
+    peer.on('disconnected',()=>{try{peer.reconnect()}catch(e){}});
+  }
+  function openConn(){
+    try{conn&&conn.close()}catch(e){}
+    conn=peer.connect('bancobt-'+room,{metadata:{pid},reliable:true});
+    conn.on('open',()=>{status='ok';draw()});
+    conn.on('close',()=>{status='off';draw();setTimeout(openConn,2000)});
+    conn.on('data',handle);
+  }
+  function toast(t){toastMsg=t;toastT=Date.now()+2600;setTimeout(draw,2700)}
+  function handle(d){
+    if(!d)return;
+    if(d.t==='err'){err=d.m;draw();return}
+    if(d.t!=='st')return;
+    S=d.S;me=d.me;err='';
+    if(me>=0){const p=S.players[me];
+      if(lastCash!=null&&p.cash!==lastCash){const df=p.cash-lastCash;toast((df>0?'+ ':'− ')+$(Math.abs(df)));if(df>0)SND.cash();setTimeout(()=>{const b=document.querySelector('.bal');b&&b.classList.add('pop')},10)}
+      lastCash=p.cash;
+      const tk=S.turn+'-'+S.phase;
+      if(S.turn===me&&['roll','jail'].includes(S.phase)&&lastTurnKey!==tk){navigator.vibrate?.([120,60,120]);SND.turn()}
+      lastTurnKey=tk;
+      if(S.trade&&S.trade.to===me&&draw.lastTrade!==S.trade.id){draw.lastTrade=S.trade.id;navigator.vibrate?.(200)}
+      if(S.debts[0]&&S.debts[0].from===me)navigator.vibrate?.(80);
+    }
+    draw();
+  }
+  const ownList=pl=>Object.keys(S.own).map(Number).filter(k=>S.own[k].o===pl).sort((a,b)=>a-b);
+  function deedMini(k,withActs){const s=SQ[k],o=S.own[k];
+    const col=s.t==='p'?GROUPS[s.g]:'#666';
+    const hs=o&&o.h?(o.h===5?'🏨':'🏠'.repeat(o.h)):'';
+    const rent=s.t==='c'?`dados × ${$(s.m)}`:o?`aluguel ${$(rentOf(S,k,0))}`:`aluguel ${$(s.r[0])}`;
+    let acts='';
+    if(withActs&&o){const cb=canBuild(S,me,k),cs=canSell(S,me,k),cm=canMort(S,me,k);const myT=S.turn===me;
+      if(s.t==='p'&&ownsGroup(S,me,k)&&o.h<5)acts+=`<button class="b" ${cb||!myT?'disabled':''} onclick="P.a('build',${k})">+ ${o.h===4?'Hotel':'Casa'} ${$(s.hc)}</button>`;
+      if(s.t==='p'&&o.h>0)acts+=`<button ${cs?'disabled':''} onclick="P.a('sell',${k})">− Vender ${o.h===5?'hotel':'casa'} ${$(Math.floor(s.hc/2))}</button>`;
+      if(!o.m)acts+=`<button ${cm?'disabled':''} onclick="P.a('mort',${k})">Hipotecar +${$(mortVal(k))}</button>`;
+      else acts+=`<button ${S.players[me].cash<unmortCost(k)?'disabled':''} onclick="P.a('unmort',${k})">Resgatar −${$(unmortCost(k))}</button>`;
+      const why=s.t==='p'&&ownsGroup(S,me,k)&&o.h<5?(cb&&cb!=='no'?cb:!myT?'Só dá para construir na sua vez':''):'';
+      if(why)acts+=`<div style="flex-basis:100%;font-size:12px;color:#888;font-weight:700">${esc(why)}</div>`}
+    return `<div class="prop ${o&&o.m?'m':''}"><div class="ph1" onclick="P.deed(${k})"><div class="cb" style="background:${col}"></div><div class="t"><b>${s.t==='c'?s.ic+' ':''}${esc(s.n)}</b><small>${o&&o.m?'HIPOTECADA · ':''}${rent}</small></div><div class="hs">${hs}</div></div>${acts?`<div class="acts">${acts}</div>`:''}</div>`}
+  function deedFull(k){const s=SQ[k];
+    if(s.t==='c')return `<h3>${s.ic} ${esc(s.n)}</h3><p>Preço ${$(s.p)}<br>Quem parar paga os <b>dados × ${$(s.m)}</b>.<br>Hipoteca ${$(mortVal(k))} (resgate ${$(unmortCost(k))}).</p>`;
+    return `<h3><span style="display:inline-block;width:14px;height:22px;background:${GROUPS[s.g]};border-radius:3px;vertical-align:-3px"></span> ${esc(s.n)}</h3>
+    <table style="width:100%;font-size:16px;font-weight:700">${['Aluguel','Com 1 casa','Com 2 casas','Com 3 casas','Com 4 casas','Com HOTEL'].map((t,j)=>`<tr><td>${t}</td><td style="text-align:right">${$(s.r[j])}</td></tr>`).join('')}</table>
+    <p style="font-size:14px;color:#555">Preço ${$(s.p)} · Casa ${$(s.hc)} · Hotel ${$(s.hc)} + 4 casas<br>Hipoteca ${$(mortVal(k))} (resgate ${$(unmortCost(k))})<br>Com todas da mesma cor, o aluguel sem casas dobra.<br>Cor: ${groupOf(k).map(g=>esc(SQ[g].s)+(S.own[g]?' ('+esc(S.players[S.own[g].o].name)+')':'')).join(', ')}</p>`}
+  const cardBox=(c,extra)=>`<div style="border-radius:14px;overflow:hidden;border:2px solid ${c.kind==='s'?'#1e9e3e':'#d62020'};margin:8px 0;text-align:center"><div style="background:${c.kind==='s'?'#1e9e3e':c.kind==='r'?'#d62020':'linear-gradient(90deg,#1e9e3e,#d62020)'};color:#fff;font-weight:900;padding:6px;letter-spacing:.08em">${c.kind==='s'?'SORTE':c.kind==='r'?'REVÉS':'SORTE OU REVÉS'}</div><div style="padding:10px;font-weight:700">${esc(c.txt)}${extra?`<br><b>${esc(extra)}</b>`:''}</div></div>`;
+
+  function viewJogo(){
+    const p=S.players[me],my=S.turn===me,cp=S.players[S.turn];
+    let h='';
+    const x=S.debts[0];
+    if(x&&x.from===me)h+=`<div class="debt">⚠️ Você precisa pagar ${$(x.amt)}${x.to>=0?' a '+esc(S.players[x.to].name):' ao banco'} (${esc(x.why)}).<br><small>Você tem ${$(p.cash)}. Venda casas ou hipoteque na aba Propriedades, ou negocie.</small><br>
+      <button ${p.cash<x.amt?'disabled':''} onclick="P.a('pay')">✓ Pagar ${$(x.amt)}</button><button onclick="P.tab('props')">🏠 Propriedades</button><button onclick="if(confirm('Declarar falência? Você sai do jogo.'))P.a('bankrupt')">Falência</button></div>`;
+    else if(x)h+=`<div class="ban ot">⏳ Esperando ${esc(S.players[x.from].name)} pagar ${$(x.amt)}…</div>`;
+    if(p.out)return h+`<div class="ban ot">Você faliu 😢<br><small>Acompanhe o jogo no tabuleiro.</small></div>`;
+    h+=my?`<div class="ban my">É A SUA VEZ!</div>`:`<div class="ban ot"><span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${COLORS[cp.color]};border:2px solid #fff;box-shadow:0 0 0 1px #0004"></span> Vez de ${esc(cp.name)}</div>`;
+    h+=`<div class="mid"><div class="pdice">${dieHTML(S.dice[0],S.dice[0]===S.dice[1])}${dieHTML(S.dice[1],S.dice[0]===S.dice[1])}</div><div class="pmsg">${esc(S.msg)}</div></div>`;
+    if(S.card&&S.turn===me&&S.phase==='after')h+=cardBox(CARDS[S.card.id],S.card.extra);
+    if(my&&!x){
+      if(S.phase==='roll')h+=`<button class="big" onclick="P.a('roll')">🎲 JOGAR DADOS</button>`;
+      else if(S.phase==='jail'){h+=`<div class="pmsg">🔒 Você está na prisão. Tire uma dupla para sair (tentativa ${p.tries+1} de 3). Na 4ª vez paga ${$(JAIL_FINE)}.</div><button class="big" onclick="P.a('roll')">🎲 Tentar dupla</button>`;
+        if(p.free)h+=`<button class="big y" onclick="P.a('free')">🔑 Usar Saída Livre da Prisão</button>`}
+      else if(S.phase==='buy'&&S.pending!=null){const s=SQ[S.pending];h+=`<div class="prop" style="padding:12px">${deedFull(S.pending)}</div>
+        <button class="big g" ${p.cash<s.p?'disabled':''} onclick="P.a('buy')">Comprar por ${$(s.p)}</button>${p.cash<s.p?`<div class="where">Falta dinheiro — hipoteque algo na aba Propriedades para conseguir comprar.</div>`:''}
+        <button class="big gr" onclick="P.a('skip')">Não comprar</button>`}
+      else if(S.phase==='after'){h+=S.again?`<button class="big" onclick="P.a('roll')">🎲 Jogar de novo${S.dice[0]===S.dice[1]?' (dupla!)':''}</button>`:`<button class="big g" onclick="P.a('end')">✓ Passar a vez</button>`;
+        if(ownList(me).some(k=>SQ[k].t==='p'&&ownsGroup(S,me,k)))h+=`<div class="where">Dica: você pode construir casas na aba Propriedades antes de passar a vez.</div>`}
+      else if(S.phase==='moving')h+=`<div class="where">Andando no tabuleiro…</div>`;
+    }
+    h+=`<div class="where">📍 Você está em: ${esc(SQ[p.pos].n)}${p.jail?' (preso)':''}${p.free?' · 🔑 tem Saída Livre':''}</div>`;
+    h+=`<div class="plog">${S.log.slice(0,6).map(esc).join('<br>')}</div>`;
+    return h;
+  }
+  function viewProps(){
+    const mine=ownList(me),p=S.players[me];
+    let h=`<div class="where" style="text-align:left">Construa por igual (uma casa em cada da mesma cor antes da próxima). 4 casas viram hotel. Hipoteca: recebe metade do preço; para resgatar paga +20%.</div>`;
+    if(!mine.length)h+=`<div class="ban ot" style="margin-top:12px">Você ainda não tem títulos.</div>`;
+    const groups={};mine.forEach(k=>{const g=SQ[k].t==='p'?SQ[k].g:'cia';(groups[g]=groups[g]||[]).push(k)});
+    for(const g in groups){h+=`<div class="ptitle">${g==='cia'?'Companhias':`Cor ${groups[g].length}/${GRP[g].length}${groups[g].length===GRP[g].length?' ✅ completa':''}`}</div>`+groups[g].map(k=>deedMini(k,true)).join('')}
+    if(p.free)h+=`<div class="ptitle">Cartões</div><div class="prop" style="padding:12px;font-weight:800">🔑 Saída Livre da Prisão × ${p.free}</div>`;
+    h+=`<div class="ptitle">Outros jogadores</div>`+S.players.map((q,i)=>i===me?'':`<div class="chk" onclick="P.who(${i})"><span class="cb" style="background:${COLORS[q.color]}"></span>${esc(q.name)} — ${q.out?'faliu':$(q.cash)} · ${ownList(i).length} títulos</div>`).join('');
+    return h;
+  }
+  function viewTrade(){
+    const t=S.trade;
+    if(t&&t.from===me)return `<div class="ban ot">Proposta enviada para ${esc(S.players[t.to].name)}. Aguardando…</div>${tradeSummary(t)}<button class="big gr" onclick="P.a('cancel')">Cancelar proposta</button>`;
+    if(t)return `<div class="ban ot">Há uma negociação em andamento entre ${esc(S.players[t.from].name)} e ${esc(S.players[t.to].name)}. Espere terminar.</div>`;
+    if(!draft)draft={to:-1,gp:[],tp:[],gc:0,tc:0,gf:0,tf:0};
+    const others=S.players.map((q,i)=>i).filter(i=>i!==me&&!S.players[i].out);
+    let h=`<div class="ptitle">Negociar com</div><div class="chips">${others.map(i=>`<button class="chip ${draft.to===i?'on':''}" onclick="P.dto(${i})"><span class="d" style="background:${COLORS[S.players[i].color]}"></span>${esc(S.players[i].name)}</button>`).join('')}</div>`;
+    if(draft.to<0)return h+`<div class="where" style="margin-top:14px">Escolha com quem negociar. Dá para trocar títulos, dinheiro e o cartão Saída Livre. Títulos com casas na cor não podem ser negociados.</div>`;
+    const list=(pl,arr,key)=>ownList(pl).map(k=>{const s=SQ[k],o=S.own[k];return `<label class="chk"><input type="checkbox" ${arr.includes(k)?'checked':''} onchange="P.dt('${key}',${k},this.checked)"><span class="cb" style="background:${s.t==='p'?GROUPS[s.g]:'#666'}"></span>${s.t==='c'?s.ic+' ':''}${esc(s.s)}${o.m?' (hipotecada)':''}${o.h?' 🏠':''}</label>`}).join('')||'<div class="where">Nenhum título</div>';
+    const q=S.players[draft.to],p=S.players[me];
+    h+=`<div class="ptitle">Você dá</div>${list(me,draft.gp,'gp')}<input class="cashin" type="number" inputmode="numeric" min="0" placeholder="+ dinheiro ($)" value="${draft.gc||''}" oninput="P.dc('gc',this.value)">${p.free?`<label class="chk"><input type="checkbox" ${draft.gf?'checked':''} onchange="P.dc('gf',this.checked?1:0)">🔑 Saída Livre da Prisão</label>`:''}
+      <div class="ptitle">Você recebe de ${esc(q.name)}</div>${list(draft.to,draft.tp,'tp')}<input class="cashin" type="number" inputmode="numeric" min="0" placeholder="+ dinheiro ($)" value="${draft.tc||''}" oninput="P.dc('tc',this.value)">${q.free?`<label class="chk"><input type="checkbox" ${draft.tf?'checked':''} onchange="P.dc('tf',this.checked?1:0)">🔑 Saída Livre da Prisão</label>`:''}
+      <div class="where" style="margin-top:8px">Quem recebe um título hipotecado paga 20% da hipoteca ao banco.</div>
+      <button class="big g" onclick="P.propose()">🤝 Enviar proposta</button>`;
+    return h;
+  }
+  function tradeSummary(t){const L=(ks,c,f)=>[...ks.map(k=>esc(SQ[k].n)+(S.own[k]&&S.own[k].m?' (hipotecada)':'')),c?$(c):'',f?'🔑 Saída Livre':''].filter(Boolean).join('<br>')||'nada';
+    return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0;font-weight:700;font-size:14px"><div style="background:#f4f6f5;border-radius:10px;padding:10px"><div style="color:#567;font-size:12px">${esc(S.players[t.from].name)} dá</div>${L(t.gp,t.gc,t.gf)}</div><div style="background:#f4f6f5;border-radius:10px;padding:10px"><div style="color:#567;font-size:12px">${esc(S.players[t.to].name)} dá</div>${L(t.tp,t.tc,t.tf)}</div></div>`}
+  function viewJoin(){
+    const taken=S?S.players.map(p=>p.color):[];
+    if(!myColor||taken.includes(myColor))myColor=Object.keys(COLORS).find(k=>!taken.includes(k))||'azul';
+    return `<div class="join"><h1 style="font-size:30px;color:#fff">🏦 Banco Imobiliário</h1>
+      <div style="text-align:center;font-weight:700;opacity:.85">Sala ${esc(room)} · ${status==='ok'?'🟢 conectado':status==='nosala'?'🔴 sala não encontrada — o iPad está com o jogo aberto?':'🟡 conectando…'}</div>
+      ${err?`<div class="debt">${esc(err)}</div>`:''}
+      <input id="nome" placeholder="Seu nome" maxlength="14" value="${esc(localStorage.getItem('banco_nome')||'')}">
+      <div style="text-align:center;font-weight:800">Escolha a cor do seu peão</div>
+      <div class="colors">${Object.keys(COLORS).map(k=>`<button class="${k===myColor?'on':''} ${taken.includes(k)?'tk':''}" style="background:${COLORS[k]}" ${taken.includes(k)?'disabled':''} onclick="P.col('${k}')" aria-label="${CNAME[k]}"></button>`).join('')}</div>
+      <button class="big" ${status!=='ok'||!S?'disabled':''} onclick="P.join()">Entrar no jogo</button>
+      ${S?`<div style="text-align:center;opacity:.85;font-weight:700">Na mesa: ${S.players.map(p=>esc(p.name)).join(', ')||'ninguém ainda'}</div>`:''}</div>`;
+  }
+  function draw(){
+    if(!S||me<0){app.innerHTML=`<div class="ph">${viewJoin()}</div>`;return}
+    const p=S.players[me];
+    let body='';
+    if(S.phase==='lobby')body=`<div class="ban ot">Você entrou! Esperando o iPad começar o jogo…</div><div class="ptitle">Na mesa</div>${S.players.map(q=>`<div class="chk"><span class="cb" style="background:${COLORS[q.color]}"></span>${esc(q.name)}${q.bot?' 🤖':''}</div>`).join('')}
+      <div class="ptitle">Trocar cor</div><div class="colors">${Object.keys(COLORS).map(k=>{const tk=S.players.some(q=>q.color===k&&q!==p);return `<button class="${k===p.color?'on':''} ${tk?'tk':''}" style="background:${COLORS[k]};border-color:${k===p.color?'#ffcc00':'#ccc'}" ${tk?'disabled':''} onclick="P.send({t:'color',color:'${k}'})"></button>`}).join('')}</div>
+      <button class="big gr" style="margin-top:20px" onclick="P.send({t:'leave'})">Sair da mesa</button>`;
+    else if(S.phase==='end')body=`<div class="ban my">🏆 ${esc(S.ranking[0].name)} venceu!</div>${S.ranking.map((r,j)=>`<div class="chk"><b>${j+1}º</b><span class="cb" style="background:${COLORS[r.color]}"></span>${esc(r.name)} — ${r.w<0?'faliu':$(r.w)}</div>`).join('')}`;
+    else body=tab==='jogo'?viewJogo():tab==='props'?viewProps():viewTrade();
+    const n=ownList(me).length;
+    const tradeIn=S.trade&&S.trade.to===me;
+    app.innerHTML=`<div class="ph">${status!=='ok'?'<div class="warn">Reconectando…</div>':''}
+      <div class="phead"><div class="dot" style="background:${COLORS[p.color]}"></div><div class="who"><b>${esc(p.name)}</b><small>${p.out?'faliu':SQ[p.pos].n}</small></div><div class="bal money">${$(p.cash)}</div></div>
+      ${S.phase!=='lobby'&&S.phase!=='end'?`<div class="tabs"><button class="${tab==='jogo'?'on':''}" onclick="P.tab('jogo')">🎲 Jogo</button><button class="${tab==='props'?'on':''}" onclick="P.tab('props')">🏠 Títulos (${n})</button><button class="${tab==='trade'?'on':''}" onclick="P.tab('trade')">🤝 Negociar</button></div>`:''}
+      <div class="pbody">${body}</div></div>
+      ${tradeIn?`<div class="modal"><div class="box"><h3>🤝 Proposta de ${esc(S.players[S.trade.from].name)}</h3>${tradeSummary(S.trade)}<div class="where">Você recebe o que ${esc(S.players[S.trade.from].name)} dá.</div><button class="big g" onclick="P.a('accept')">✓ Aceitar</button><button class="big gr" onclick="P.a('decline')">✕ Recusar</button></div></div>`:''}
+      ${openDeed!=null?`<div class="modal" onclick="P.deed(null)"><div class="box">${deedFull(openDeed)}<button class="big gr">Fechar</button></div></div>`:''}
+      ${Date.now()<toastT?`<div class="toast">${esc(toastMsg)}</div>`:''}`;
+  }
+  window.P={
+    send,
+    a(a,sq){ac();send({t:'a',a,sq})},
+    tab(t){tab=t;draw()},
+    deed(k){openDeed=k;draw()},
+    who(i){draft={to:i,gp:[],tp:[],gc:0,tc:0,gf:0,tf:0};tab='trade';draw()},
+    col(k){myColor=k;draw()},
+    join(){ac();const n=(document.getElementById('nome').value||'').trim();if(!n){alert('Digite seu nome');return}localStorage.setItem('banco_nome',n);localStorage.setItem('banco_cor',myColor);send({t:'join',name:n,color:myColor})},
+    dto(i){draft={to:i,gp:[],tp:[],gc:0,tc:0,gf:0,tf:0};draw()},
+    dt(key,k,on){const a=draft[key];const j=a.indexOf(k);if(on&&j<0)a.push(k);if(!on&&j>=0)a.splice(j,1)},
+    dc(key,v){draft[key]=Math.max(0,parseInt(v)||0)},
+    propose(){const d=draft;if(!d.gp.length&&!d.tp.length&&!d.gc&&!d.tc&&!d.gf&&!d.tf){alert('Escolha o que dar ou receber');return}
+      send({t:'a',a:'propose',trade:{to:d.to,gp:d.gp,tp:d.tp,gc:d.gc,tc:d.tc,gf:d.gf,tf:d.tf}});draft=null;},
+    _st:()=>({S,me}),
+  };
+  keepAwake();draw();connect();
+}
+
+function chooser(){
+  app.innerHTML=`<div class="ph"><div class="join" style="justify-content:center"><h1 style="font-size:34px">🏦 Banco<br>Imobiliário</h1>
+   <div style="text-align:center;font-weight:700;opacity:.85">Abra no iPad para ele virar o tabuleiro. No celular, leia o QR code que aparece no iPad.</div>
+   <input id="codigo" placeholder="Código da sala" maxlength="4" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;letter-spacing:6px;text-align:center" onkeydown="if(event.key==='Enter')entrarSala()">
+   <button class="big" onclick="entrarSala()">Entrar</button>
+   <button class="big gr" onclick="localStorage.setItem('banco_modo','mesa');host()">📺 Este aparelho é o tabuleiro</button></div></div>`;
+}
+function entrarSala(){const c=(document.getElementById('codigo').value||'').toUpperCase().replace(/[^A-Z]/g,'');if(c.length<4){alert('O código tem 4 letras');return}location.href=location.pathname+'?sala='+c}
+if(!window.__NOBOOT__){
+  const modo=params.get('modo');
+  if(params.get('sala'))phone(params.get('sala').toUpperCase());
+  else if(modo==='mesa'||localStorage.getItem('banco_modo')==='mesa'||!matchMedia('(max-width: 760px)').matches)host();
+  else chooser();
+}
+</script>
+</body>
+</html>
