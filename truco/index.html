@@ -85,6 +85,10 @@ input,select{font-family:inherit;-webkit-user-select:text;user-select:text}
 .lobby.hl .row label{width:70px}.lobby.hl .seg button{font-size:12px;padding:8px 4px}
 .pmenu{background:rgba(0,0,0,.3);color:#fff;font-size:20px;padding:2px 10px;border-radius:8px;margin-left:8px}
 .ptoast{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 92px);transform:translateX(-50%);z-index:15;background:rgba(0,0,0,.8);border:2px solid #ffd23f;padding:6px 14px;border-radius:999px;font-weight:800;font-size:14px;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis;animation:tin .4s ease-out;pointer-events:none}
+.share{display:flex;gap:8px;width:100%;max-width:340px;margin:2px auto}
+.share button{flex:1;padding:11px 8px;border-radius:12px;background:rgba(255,255,255,.14);color:#fff;font-weight:800;font-size:14px}
+.share .wa{background:#25d366;color:#fff;box-shadow:0 3px 0 #128c4a}
+.menu .panel .share button{display:block;margin-top:0}
 .lobby .col{display:flex;flex-direction:column;gap:12px;align-items:center}
 .lobby h1{margin:0;font-family:Georgia,serif;font-size:64px;color:#ffd23f;text-shadow:0 4px 0 #7a1010,0 8px 20px rgba(0,0,0,.6)}
 .qr{background:#fff;padding:12px;border-radius:16px;width:250px;height:250px}
@@ -301,9 +305,11 @@ function host(opt={}){
   const HL=!!opt.headless;
   const KEY=HL?'truco_cel_v1':'truco_mesa_v1';
   let S=null;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+  const prev=S;if(opt.fresh)S=null;
   if(!S||!S.room){
     const L='ABCDEFGHJKLMNPQRSTUVWXYZ';let c='';for(let i=0;i<4;i++)c+=L[Math.random()*L.length|0];
     S={room:c,mode:'paulista',n:4,teamNames:['Nós','Eles'],seats:[null,null,null,null],phase:'lobby',score:[0,0],games:[0,0],dealer:0,handId:0,hands:[],vira:null,vaza:0,vazaRes:[],table:[],turn:0,value:1,lastRaiser:-1,pending:null,onzeTeam:-1,noTruco:false,ferro:false,msg:'',flash:null,winSeat:-1};
+    if(prev&&opt.fresh){S.mode=prev.mode||S.mode;S.n=prev.n||S.n;S.teamNames=prev.teamNames||S.teamNames;S.games=[0,0]}
   }
   const conns=new Set();let peer=null,netOk=false,menu=false,showQR=false,timer=null;
   const animated=new Set();let lastFlash=null,lastDealt=null;
@@ -682,7 +688,9 @@ Responda SOMENTE com um JSON numa linha, com a ação e opcionalmente "fala": um
   function menuHTML(){return `<div class="menu" onclick="if(event.target===this)H.menu()"><div class="panel">
     <div class="qr" style="margin:0 auto">${qrSVG()}</div><div class="code" style="margin:8px 0">Sala <b>${S.room}</b><br>Para trocar/reconectar um jogador, leia o QR</div>
     ${S.seats.slice(0,S.n).map((s,i)=>HL&&i===0?'':`<button onclick="H.kick(${i})">🔄 Liberar lugar de ${esc(nm(i))}</button>${s&&!s.bot?`<button onclick="H.bot(${i})">🤖 Robô no lugar de ${esc(nm(i))}</button>`:''}`).join('')}
+    ${shareBtns(S.room)}
     <button onclick="H.again()">🔁 Reiniciar placar</button>
+    <button onclick="H.novaSala()">🆕 Nova sala (código novo)</button>
     <button onclick="H.lobby()">⚙️ Voltar ao lobby (regras/jogadores)</button>
     ${HL?`<button onclick="location.href=location.pathname">🏠 Início</button>`:''}
     <button onclick="H.menu()">✖ Fechar</button></div></div>`}
@@ -690,7 +698,7 @@ Responda SOMENTE com um JSON numa linha, com a ação e opcionalmente "fala": um
     const seats=S.seats.slice(0,S.n),full=seats.every(Boolean);
     const slot=i=>{const s=S.seats[i];return `<div class="slot ${s?'':'empty'}" style="--c:${TEAMC[teamOf(i)]}"><div><small>Lugar ${i+1} · ${esc(S.teamNames[teamOf(i)])}</small>${s?esc(s.name)+(online(i)?' 🟢':' 🔴'):'Aguardando…'}</div>${s&&HL&&i===0?'<small>você</small>':s?`<button onclick="H.kick(${i})">✖</button>`:`<button style="opacity:1;font-size:13px;background:rgba(255,255,255,.15);border-radius:8px;padding:4px 8px" onclick="H.bot(${i})">🤖 Robô</button>`}</div>`};
     app.innerHTML=`<div class="lobby ${HL?'hl':''}"><div class="col"><h1>TRUCO</h1><div class="qr">${qrSVG()}</div>
-      <div class="code">${HL?'O outro jogador lê este QR com a câmera':'Cada jogador lê o QR com o celular'}<br>ou abre o Truco e digita o código:<br><b style="font-size:40px">${S.room}</b></div>${netOk?'':'<div class="code" style="color:#ffb0b0">Conectando ao servidor…</div>'}</div>
+      <div class="code">${HL?'O outro jogador lê este QR com a câmera':'Cada jogador lê o QR com o celular'}<br>ou abre o Truco e digita o código:<br><b style="font-size:40px">${S.room}</b></div>${shareBtns(S.room)}${netOk?'':'<div class="code" style="color:#ffb0b0">Conectando ao servidor…</div>'}</div>
       <div class="panel">${HL?`<div class="row"><label>Seu nome</label><input value="${esc(S.seats[0]?.name||'')}" maxlength="14" onchange="H.myname(this.value)"></div>`:''}<h3>Regras</h3>
        <div class="row"><label>Modo</label><div class="seg">${Object.keys(MODES).map(k=>`<button class="${S.mode===k?'on':''}" onclick="H.set('mode','${k}')">${k==='paulista'?'Paulista':'Mineiro'}</button>`).join('')}</div></div>
        <div class="row"><label>Jogadores</label><div class="seg">${[2,4,6].map(k=>`<button class="${S.n===k?'on':''}" onclick="H.set('n',${k})">${k} (${k/2}×${k/2})</button>`).join('')}</div></div>
@@ -718,6 +726,7 @@ Responda SOMENTE com um JSON numa linha, com a ação e opcionalmente "fala": um
     again(){menu=false;S.score=[0,0];S.dealer=(S.dealer+1)%S.n;startGame()},
     lobby(){if(!confirm('Voltar ao lobby? O placar atual será zerado.'))return;menu=false;clearTimeout(timer);S.phase='lobby';S.score=[0,0];S.hands=[];S.table=[];commit()},
     menu(){menu=!menu;render()},
+    novaSala(){if(!confirm('Criar uma sala nova? O jogo atual acaba e todos precisam entrar de novo com o novo código.'))return;localStorage.removeItem(KEY);location.href=location.pathname+(HL?'?modo=celular&nova=1':'?modo=mesa&nova=1')},
     isMenu:()=>menu,menuHTML:()=>menuHTML(),lobbyRender:()=>renderLobby(),
     myname(v){v=v.trim().slice(0,14)||'Eu';localStorage.setItem('truco_nome',v);if(S.seats[0])S.seats[0].name=v;commit()}
   };
@@ -935,9 +944,17 @@ function phone(room,opt={}){
   draw();if(!LOC)connect();
 }
 
+function roomUrl(r){return location.origin+location.pathname+'?sala='+r}
+function shareBtns(r){return `<div class="share"><button class="wa" onclick="zap('${r}')">💬 Mandar no WhatsApp</button><button onclick="copiar('${r}',this)">🔗 Copiar link</button></div>`}
+function zap(r){const t='🃏 Bora jogar Truco! Entra na minha sala:\n'+roomUrl(r)+'\n(código '+r+')';location.href='https://wa.me/?text='+encodeURIComponent(t)}
+function copiar(r,b){const u=roomUrl(r);const ok=()=>{b.textContent='✅ Link copiado';setTimeout(()=>b.textContent='🔗 Copiar link',2000)};
+  if(navigator.clipboard)navigator.clipboard.writeText(u).then(ok).catch(()=>prompt('Copie o link:',u));else prompt('Copie o link:',u)}
 function chooser(){
+  let sv=null;try{sv=JSON.parse(localStorage.getItem('truco_cel_v1'))}catch(e){}
+  const cont=sv&&sv.room&&sv.phase&&sv.phase!=='lobby'&&sv.phase!=='gameEnd';
   app.innerHTML=`<div class="ph"><div class="join" style="justify-content:center"><h1>TRUCO</h1>
-   <button class="go" onclick="startHL()">📱 Jogar sem iPad<br><small style="font-size:13px;font-weight:600">este celular é a mesa · o outro lê o QR</small></button>
+   <button class="go" onclick="startHL(true)">📱 Criar sala (sem iPad)<br><small style="font-size:13px;font-weight:600">este celular é a mesa · manda o link no WhatsApp</small></button>
+   ${cont?`<button class="go" style="background:rgba(255,255,255,.15);color:#fff;box-shadow:none" onclick="startHL(false)">↩ Continuar jogo da sala ${esc(sv.room)} (${sv.score[0]}×${sv.score[1]})</button>`:''}
    <button class="go" style="background:rgba(255,255,255,.15);color:#fff;box-shadow:none" onclick="startMesa()">📺 Este aparelho é a mesa</button>
    <div class="tm" style="--c:#ffd23f;margin-top:10px"><h4>🔑 Entrar num jogo</h4>
     <div style="display:flex;gap:8px"><input id="codigo" placeholder="Código da sala" maxlength="4" autocapitalize="characters" autocomplete="off" style="flex:1;text-transform:uppercase;letter-spacing:4px;font-weight:800;text-align:center" onkeydown="if(event.key==='Enter')entrarSala()">
@@ -945,12 +962,13 @@ function chooser(){
     <p style="font-size:13px;opacity:.8;margin:8px 0 0">Digite as 4 letras que aparecem na tela de quem criou o jogo (ou leia o QR com a câmera).</p></div></div></div>`;
 }
 function entrarSala(){const c=(document.getElementById('codigo').value||'').toUpperCase().replace(/[^A-Z]/g,'');if(c.length<4){alert('O código tem 4 letras');return}location.href=location.pathname+'?sala='+c}
-function startHL(){localStorage.setItem('truco_modo','cel');ac();host({headless:true})}
+function startHL(fresh){localStorage.setItem('truco_modo','cel');ac();if(fresh)history.replaceState(null,'',location.pathname+'?modo=celular');host({headless:true,fresh})}
 function startMesa(){localStorage.setItem('truco_modo','mesa');host()}
 const modo=params.get('modo');
+if(params.get('nova')&&modo)history.replaceState(null,'',location.pathname+'?modo='+modo);
 if(params.get('sala'))phone(params.get('sala').toUpperCase());
-else if(modo==='celular')startHL();
-else if(modo==='mesa'||!matchMedia('(max-width: 760px)').matches)host();
+else if(modo==='celular')startHL(params.get('nova')==='1');
+else if(modo==='mesa'||!matchMedia('(max-width: 760px)').matches)host({fresh:params.get('nova')==='1'});
 else chooser();
 </script>
 </body>
