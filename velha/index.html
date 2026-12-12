@@ -19,7 +19,7 @@ h1{font-size:clamp(34px,9vw,64px);margin:0 0 6px;letter-spacing:1px;text-shadow:
 h1 .x{color:#ff5d8f}h1 .o{color:#4fd1ff}
 .sub{opacity:.75;margin-bottom:18px;text-align:center}
 .card{background:#ffffff14;border:1px solid #ffffff26;border-radius:22px;padding:18px;width:min(440px,100%);backdrop-filter:blur(6px)}
-button{font:inherit;color:#fff;border:0;border-radius:16px;padding:14px 16px;font-weight:800;font-size:18px;cursor:pointer;background:#ffffff1f;transition:transform .08s}
+button{-webkit-touch-callout:none;font:inherit;color:#fff;border:0;border-radius:16px;padding:14px 16px;font-weight:800;font-size:18px;cursor:pointer;background:#ffffff1f;transition:transform .08s}
 button:active{transform:scale(.96)}
 .big{display:block;width:100%;margin:8px 0;padding:18px;font-size:20px;text-align:left}
 .big small{display:block;font-weight:500;font-size:13px;opacity:.75;margin-top:2px}
@@ -39,7 +39,7 @@ label{font-size:13px;opacity:.75;display:block;margin:10px 0 4px}
 .pl.turn{border-color:#ffd23f;background:#ffffff26;transform:translateY(-3px);box-shadow:0 8px 24px #0005}
 .pl.d{flex:.55}.pl.d .s{font-size:22px}
 .status{font-size:22px;font-weight:800;margin:4px 0 12px;min-height:30px;text-align:center}
-.board{position:relative;width:min(88vw,62vh,520px);aspect-ratio:1;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:10px;background:#0003;border-radius:26px}
+.board{position:relative;width:min(88vw,54vh,520px);aspect-ratio:1;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:10px;padding:10px;background:#0003;border-radius:26px}
 .cell{background:#ffffff1a;border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:min(20vw,14vh,110px);cursor:pointer;position:relative;transition:background .15s}
 .cell:hover{background:#ffffff26}
 .cell.ghost::after{content:attr(data-g);opacity:.18}
@@ -55,12 +55,25 @@ svg.line line{stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-dasharray:2
 .qr svg{width:100%;height:100%}
 .code{text-align:center;font-size:15px;opacity:.9}.code b{font-size:34px;letter-spacing:6px;display:block;color:#ffd23f}
 .toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 14px);transform:translateX(-50%);background:#000c;padding:8px 16px;border-radius:999px;font-weight:700;z-index:20}
+.voice{display:flex;gap:8px;width:min(520px,100%);margin-top:10px}
+.voice button{flex:1;font-size:15px;padding:12px 8px}
+.rec{background:linear-gradient(135deg,#ef4444,#ff7a59)!important;animation:pulse2 .8s infinite alternate}
+@keyframes pulse2{to{box-shadow:0 0 0 8px #ef444455}}
+.live{background:linear-gradient(135deg,#22c55e,#7be495)!important;color:#063}
+.lastmsg{width:min(520px,100%);margin-top:8px;font-size:14px;background:#ffffff1a;padding:8px 12px;border-radius:12px;display:flex;justify-content:space-between;align-items:center}
+.lastmsg button{font-size:14px;padding:6px 12px}
+#callbar{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 16px);transform:translateX(-50%);z-index:30}
+#callbar .ring{background:#111d;border:2px solid #22c55e;border-radius:20px;padding:12px 14px;display:flex;gap:10px;align-items:center;font-weight:800;box-shadow:0 10px 30px #0008}
+#callbar .ring button{font-size:15px;padding:10px 14px}
 canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:10}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <canvas id="fx"></canvas>
+<audio id="remote" autoplay playsinline></audio>
+<audio id="msgau" playsinline></audio>
+<div id="callbar"></div>
 <script>
 const $=s=>document.querySelector(s), app=$('#app');
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -125,6 +138,7 @@ function hostConn(c){
       else{G.names[1]=d.name||G.names[1];toast(G.names[1]+' voltou!')}
       sync();render()}
     else if(c!==net.conn)return;
+    else if(d.t==='audio')gotAudio(d);
     else if(d.t==='move'&&G&&G.turn===1)play(d.i,true);
     else if(d.t==='again'&&G&&G.result)again(true);
   });
@@ -140,7 +154,7 @@ function hostPeer(){
     if(e.type==='unavailable-id'||e.type==='network'||e.type==='server-error'||e.type==='socket-error'||e.type==='socket-closed'){
       net.status='conectando';render();clearTimeout(net.rt);net.rt=setTimeout(()=>{if(net.role==='host'&&p===net.peer)hostPeer()},2500)}
   });
-  p.on('connection',hostConn);
+  p.on('connection',hostConn);p.on('call',incomingCall);
 }
 function host(){
   net.close();net.role='host';const letters='ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -153,6 +167,7 @@ function guestConnect(){
   const c=p.connect(pid+net.room,{reliable:true});
   c.on('open',()=>{if(net.conn&&net.conn!==c){try{net.conn.close()}catch(e){}}net.conn=c;net.status='ok';c.send({t:'hello',name:LS.get('nome','')||'Convidado',gid})});
   c.on('data',d=>{if(c!==net.conn)return;
+    if(d.t==='audio'){gotAudio(d);return}
     if(d.t==='full'){net.status='cheia';net.role=null;render();return}
     if(d.t==='state'){const prev=G;G=d.G;G.mode='guest';G.me=1;screen='game';net.everIn=true;
       if(prev&&G.board.filter(v=>v!==null).length>prev.board.filter(v=>v!==null).length){
@@ -166,7 +181,7 @@ function retryGuest(){clearTimeout(net.rt);net.rt=setTimeout(()=>{if(net.role!==
 function guestPeer(){
   try{net.peer&&net.peer.destroy()}catch(e){}
   const p=new Peer();net.peer=p;
-  p.on('open',guestConnect);
+  p.on('open',guestConnect);p.on('call',incomingCall);
   p.on('disconnected',()=>{if(p===net.peer&&!p.destroyed)setTimeout(()=>{try{p.reconnect()}catch(e){}},800)});
   p.on('error',e=>{if(p!==net.peer)return;
     if(e.type==='peer-unavailable'&&screen!=='game'&&!net.everIn){net.status='nosala';render();retryGuest();return}
@@ -195,7 +210,7 @@ function qrSVG(){try{const q=qrcode(0,'M');q.addData(joinUrl());q.make();return 
 /* ---------- telas ---------- */
 const H={
   go(s){screen=s;render()},
-  home(){net.close();G=null;screen='home';render()},
+  home(){endCall(true);net.close();G=null;screen='home';render()},
   set(k,v){menuCfg[k]=v;LS.set(k,v);render()},
   startLocal(){const a=$('#n1').value.trim()||'Jogador 1',b=$('#n2').value.trim()||'Jogador 2';LS.set('n1',a);LS.set('n2',b);newGame('local',[a,b])},
   startCpu(){const a=$('#n1').value.trim()||'Você';LS.set('nome',a);newGame('cpu',[a,'🤖 Computador'])},
@@ -235,6 +250,57 @@ function render(){
     app.innerHTML=`<button class="back" onclick="H.home()">‹ Voltar</button><div class="card" style="text-align:center"><h2 style="margin-top:0">${m[net.status]||m.conectando}</h2>${net.status==='conectando'?'':'<button class="gold" onclick="H.go(\'online\')">Digitar outro código</button>'}</div>`;return}
   if(screen==='game')renderGame();
 }
+
+/* ---------- voz: áudio gravado e chamada ao vivo ---------- */
+const V={rec:null,chunks:[],recStart:0,call:null,stream:null,incoming:null,muted:false,last:null,unlocked:false};
+const otherId=()=>net.role==='host'?(net.conn&&net.conn.peer):pid+net.room;
+const otherName=()=>G?G.names[1-G.me]:'O outro jogador';
+function unlockAudio(){if(V.unlocked)return;V.unlocked=true;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
+  const a=$('#msgau');a.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';a.play().catch(()=>{});
+  $('#remote').play().catch(()=>{})}
+document.addEventListener('touchstart',unlockAudio,{once:false,passive:true});document.addEventListener('pointerdown',unlockAudio);
+async function mic(){if(V.stream&&V.stream.active)return V.stream;V.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});return V.stream}
+// gravar segurando
+async function recStart(e){e&&e.preventDefault();if(V.rec)return;
+  if(!(net.conn&&net.conn.open)){toast('Sem conexão com o outro jogador');return}
+  try{const st=await mic();const types=['audio/mp4','audio/webm;codecs=opus','audio/webm'];const mt=types.find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t));
+    V.chunks=[];V.rec=new MediaRecorder(st,mt?{mimeType:mt}:undefined);V.rec.ondataavailable=ev=>ev.data.size&&V.chunks.push(ev.data);
+    V.rec.onstop=async()=>{const r=V.rec;V.rec=null;render();if(!V.call)stopMic();const dur=Date.now()-V.recStart;
+      if(dur<500){toast('Segure o botão enquanto fala');return}
+      const blob=new Blob(V.chunks,{type:r.mimeType||mt||'audio/mp4'});const buf=await blob.arrayBuffer();
+      net.send({t:'audio',buf,mime:blob.type,from:G?G.names[G.me]:''});toast('🎙️ Áudio enviado');buzz(20)};
+    V.recStart=Date.now();V.rec.start();buzz(30);render()}
+  catch(err){toast('Libere o microfone para gravar');V.rec=null;render()}}
+function recStop(){if(V.rec&&V.rec.state==='recording'){try{V.rec.stop()}catch(e){}}}
+document.addEventListener('pointerup',recStop);document.addEventListener('pointercancel',recStop);document.addEventListener('touchend',recStop);
+function stopMic(){if(V.stream){V.stream.getTracks().forEach(t=>t.stop());V.stream=null}}
+function gotAudio(d){const blob=new Blob([d.buf],{type:d.mime||'audio/mp4'});const url=URL.createObjectURL(blob);
+  if(V.last)URL.revokeObjectURL(V.last.url);V.last={url,from:d.from||otherName()};playLast();render()}
+function playLast(){if(!V.last)return;const a=$('#msgau');a.src=V.last.url;a.play().then(()=>toast('🔊 Áudio de '+V.last.from)).catch(()=>toast('🔊 Chegou áudio de '+V.last.from+' — toque em Ouvir'));buzz([30,30,30])}
+// chamada ao vivo
+function wireCall(c){V.call=c;
+  c.on('stream',rs=>{const a=$('#remote');a.srcObject=rs;a.play().catch(()=>{});});
+  c.on('close',()=>{if(V.call===c){V.call=null;stopMic();callbar();render()}});
+  c.on('error',()=>{if(V.call===c){V.call=null;stopMic();callbar();render()}});callbar();render()}
+async function startCall(){unlockAudio();const id=otherId();if(!id||!(net.conn&&net.conn.open)){toast('Sem conexão com o outro jogador');return}
+  try{const st=await mic();V.muted=false;wireCall(net.peer.call(id,st));net.send({t:'ring'});toast('📞 Chamando '+otherName()+'…')}catch(e){toast('Libere o microfone para falar')}}
+function incomingCall(c){if(V.call){try{V.call.close()}catch(e){}V.call=null}V.incoming=c;callbar();tone(880,.25,'sine',.25);tone(880,.25,'sine',.25,.4);buzz([200,100,200])}
+async function answer(){const c=V.incoming;V.incoming=null;unlockAudio();if(!c){callbar();return}
+  try{const st=await mic();V.muted=false;c.answer(st);wireCall(c)}catch(e){toast('Libere o microfone para falar');try{c.close()}catch(_){}callbar()}}
+function decline(){try{V.incoming&&V.incoming.close()}catch(e){}V.incoming=null;callbar()}
+function endCall(silent){try{V.call&&V.call.close()}catch(e){}V.call=null;V.incoming=null;stopMic();$('#remote').srcObject=null;callbar();if(!silent)render()}
+function toggleMute(){V.muted=!V.muted;V.stream&&V.stream.getAudioTracks().forEach(t=>t.enabled=!V.muted);callbar();render()}
+function callbar(){const b=$('#callbar');
+  if(V.incoming){b.innerHTML=`<div class="ring">📞 ${esc(otherName())} quer falar<button class="green" onclick="answer()">Atender</button><button onclick="decline()">✖</button></div>`;return}
+  if(V.call&&screen!=='game'){b.innerHTML=`<div class="ring">🟢 Em chamada<button onclick="toggleMute()">${V.muted?'🔇':'🎤'}</button><button class="pink" onclick="endCall()">Desligar</button></div>`;return}
+  b.innerHTML=''}
+function voiceBar(){if(!(G&&(G.mode==='host'||G.mode==='guest')))return '';
+  const live=!!V.call;
+  return `<div class="voice">
+    <button class="${V.rec?'rec':'blue'}" onpointerdown="recStart(event)" oncontextmenu="return false">${V.rec?'🔴 Gravando… solte para enviar':'🎙️ Segure para gravar'}</button>
+    ${live?`<button onclick="toggleMute()">${V.muted?'🔇 Mudo':'🎤 Mic ligado'}</button><button class="pink" onclick="endCall()">📴 Desligar</button>`
+          :`<button class="green" onclick="startCall()">📞 Falar ao vivo</button>`}
+  </div>${V.last?`<div class="lastmsg"><span>🔊 Último áudio de ${esc(V.last.from)}</span><button onclick="playLast()">▶ Ouvir</button></div>`:''}`}
 function renderGame(){
   const P=SETS[G.set]||SETS[0],r=G.result;
   let st;
@@ -256,7 +322,7 @@ function renderGame(){
   </div>
   <div class="status">${off?'🟡 Reconectando…':st}</div>
   <div class="board">${G.board.map((v,i)=>`<div class="cell ${r&&r.line&&r.line.includes(i)?'win':''} ${v===null&&can?'ghost':''}" data-g="${P[G.turn]}" onclick="H.play(${i})">${v===null?'':`<span>${P[v]}</span>`}</div>`).join('')}${line}</div>
-  <div class="actions">${r?`<button class="gold" onclick="H.again()">🔁 Jogar de novo</button>`:''}${G.mode!=='guest'?`<button onclick="H.resetScore()">🧹 Zerar placar</button>`:''}</div>`;
+  ${voiceBar()}<div class="actions">${r?`<button class="gold" onclick="H.again()">🔁 Jogar de novo</button>`:''}${G.mode!=='guest'?`<button onclick="H.resetScore()">🧹 Zerar placar</button>`:''}</div>`;
 }
 window.addEventListener('resize',()=>{fx.width=innerWidth;fx.height=innerHeight});
 try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}
