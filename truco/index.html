@@ -682,7 +682,7 @@ Responda SOMENTE com um JSON numa linha, com a ação e opcionalmente "fala": um
     const seats=S.seats.slice(0,S.n),full=seats.every(Boolean);
     const slot=i=>{const s=S.seats[i];return `<div class="slot ${s?'':'empty'}" style="--c:${TEAMC[teamOf(i)]}"><div><small>Lugar ${i+1} · ${esc(S.teamNames[teamOf(i)])}</small>${s?esc(s.name)+(online(i)?' 🟢':' 🔴'):'Aguardando…'}</div>${s&&HL&&i===0?'<small>você</small>':s?`<button onclick="H.kick(${i})">✖</button>`:`<button style="opacity:1;font-size:13px;background:rgba(255,255,255,.15);border-radius:8px;padding:4px 8px" onclick="H.bot(${i})">🤖 Robô</button>`}</div>`};
     app.innerHTML=`<div class="lobby ${HL?'hl':''}"><div class="col"><h1>TRUCO</h1><div class="qr">${qrSVG()}</div>
-      <div class="code">${HL?'O outro jogador lê este QR com a câmera do celular dele':'Cada jogador lê o QR com o celular'}<br>Sala <b>${S.room}</b></div>${netOk?'':'<div class="code" style="color:#ffb0b0">Conectando ao servidor…</div>'}</div>
+      <div class="code">${HL?'O outro jogador lê este QR com a câmera':'Cada jogador lê o QR com o celular'}<br>ou abre o Truco e digita o código:<br><b style="font-size:40px">${S.room}</b></div>${netOk?'':'<div class="code" style="color:#ffb0b0">Conectando ao servidor…</div>'}</div>
       <div class="panel">${HL?`<div class="row"><label>Seu nome</label><input value="${esc(S.seats[0]?.name||'')}" maxlength="14" onchange="H.myname(this.value)"></div>`:''}<h3>Regras</h3>
        <div class="row"><label>Modo</label><div class="seg">${Object.keys(MODES).map(k=>`<button class="${S.mode===k?'on':''}" onclick="H.set('mode','${k}')">${k==='paulista'?'Paulista':'Mineiro'}</button>`).join('')}</div></div>
        <div class="row"><label>Jogadores</label><div class="seg">${[2,4,6].map(k=>`<button class="${S.n===k?'on':''}" onclick="H.set('n',${k})">${k} (${k/2}×${k/2})</button>`).join('')}</div></div>
@@ -740,7 +740,7 @@ function phone(room,opt={}){
   function connect(){
     if(typeof Peer==='undefined')return;
     try{peer&&peer.destroy()}catch(e){}
-    peer=new Peer();peer.on('open',openConn);peer.on('error',()=>{status='off';draw()});
+    peer=new Peer();peer.on('open',openConn);peer.on('error',e=>{status=e&&e.type==='peer-unavailable'?'nosala':'off';draw()});
     peer.on('disconnected',()=>{try{peer.reconnect()}catch(e){}});
   }
   function openConn(){
@@ -817,6 +817,7 @@ function phone(room,opt={}){
           <input id="nome" placeholder="Seu nome" maxlength="14" value="${nome}">${tm(0)}${tm(1)}
           <div style="text-align:center;font-size:13px;opacity:.7">Times intercalados na mesa: parceiro fica na sua frente.</div></div></div>`;
       }else{
+        if(status==='nosala'){app.innerHTML=`<div class="ph"><div class="wait"><div style="font-size:60px">🔍</div><p style="font-size:20px"><b>Sala ${esc(room)} não encontrada</b></p><p style="opacity:.8">Confira o código na tela de quem criou o jogo e se o Truco está aberto lá.</p><button class="go" style="width:auto;padding:12px 24px" onclick="location.href=location.pathname">Digitar outro código</button><p style="font-size:13px;opacity:.6">Tentando de novo sozinho…</p></div></div>`;return}
         app.innerHTML=`<div class="ph"><div class="wait"><div class="spin"></div><p>Conectando à mesa…</p><p style="font-size:13px;opacity:.7">Deixe o Truco aberto na mesa (iPad ou celular de quem criou o jogo).</p></div></div>`;
       }
       return;
@@ -870,8 +871,12 @@ function chooser(){
   app.innerHTML=`<div class="ph"><div class="join" style="justify-content:center"><h1>TRUCO</h1>
    <button class="go" onclick="startHL()">📱 Jogar sem iPad<br><small style="font-size:13px;font-weight:600">este celular é a mesa · o outro lê o QR</small></button>
    <button class="go" style="background:rgba(255,255,255,.15);color:#fff;box-shadow:none" onclick="startMesa()">📺 Este aparelho é a mesa</button>
-   <p style="text-align:center;font-size:14px;opacity:.8">Para entrar no jogo de outra pessoa, leia o QR dela com a câmera.</p></div></div>`;
+   <div class="tm" style="--c:#ffd23f;margin-top:10px"><h4>🔑 Entrar num jogo</h4>
+    <div style="display:flex;gap:8px"><input id="codigo" placeholder="Código da sala" maxlength="4" autocapitalize="characters" autocomplete="off" style="flex:1;text-transform:uppercase;letter-spacing:4px;font-weight:800;text-align:center" onkeydown="if(event.key==='Enter')entrarSala()">
+    <button class="go" style="width:auto;padding:0 18px;font-size:18px" onclick="entrarSala()">Entrar</button></div>
+    <p style="font-size:13px;opacity:.8;margin:8px 0 0">Digite as 4 letras que aparecem na tela de quem criou o jogo (ou leia o QR com a câmera).</p></div></div></div>`;
 }
+function entrarSala(){const c=(document.getElementById('codigo').value||'').toUpperCase().replace(/[^A-Z]/g,'');if(c.length<4){alert('O código tem 4 letras');return}location.href=location.pathname+'?sala='+c}
 function startHL(){localStorage.setItem('truco_modo','cel');ac();host({headless:true})}
 function startMesa(){localStorage.setItem('truco_modo','mesa');host()}
 const modo=params.get('modo');
