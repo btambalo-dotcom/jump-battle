@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#2a1b5e">
+<link rel="manifest" href="manifest.json">
+<title>Jogo da Velha</title>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff;
+  background:radial-gradient(circle at 20% 10%,#5b3fd1 0,#2a1b5e 55%,#140c33 100%)}
+#app{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 12px)}
+h1{font-size:clamp(34px,9vw,64px);margin:0 0 6px;letter-spacing:1px;text-shadow:0 4px 0 #0006}
+h1 .x{color:#ff5d8f}h1 .o{color:#4fd1ff}
+.sub{opacity:.75;margin-bottom:18px;text-align:center}
+.card{background:#ffffff14;border:1px solid #ffffff26;border-radius:22px;padding:18px;width:min(440px,100%);backdrop-filter:blur(6px)}
+button{font:inherit;color:#fff;border:0;border-radius:16px;padding:14px 16px;font-weight:800;font-size:18px;cursor:pointer;background:#ffffff1f;transition:transform .08s}
+button:active{transform:scale(.96)}
+.big{display:block;width:100%;margin:8px 0;padding:18px;font-size:20px;text-align:left}
+.big small{display:block;font-weight:500;font-size:13px;opacity:.75;margin-top:2px}
+.pink{background:linear-gradient(135deg,#ff5d8f,#ff8a5b)}.blue{background:linear-gradient(135deg,#3aa8ff,#4fd1ff)}.green{background:linear-gradient(135deg,#22c55e,#7be495)}.gold{background:linear-gradient(135deg,#f59e0b,#ffd23f);color:#3a2300}
+.row{display:flex;gap:8px;align-items:center;margin:8px 0}.row>*{flex:1}
+input{font:inherit;font-size:18px;padding:12px 14px;border-radius:14px;border:2px solid #ffffff33;background:#0003;color:#fff;width:100%;outline:none;user-select:text;-webkit-user-select:text}
+input:focus{border-color:#ffd23f}
+label{font-size:13px;opacity:.75;display:block;margin:10px 0 4px}
+.seg{display:flex;gap:6px}.seg button{flex:1;font-size:15px;padding:10px 6px}.seg button.on{background:#ffd23f;color:#3a2300}
+.pieces{display:flex;gap:6px;flex-wrap:wrap}.pieces button{font-size:22px;padding:8px 10px;flex:1}.pieces button.on{background:#ffd23f}
+.back{position:absolute;left:12px;top:calc(env(safe-area-inset-top) + 10px);font-size:16px;padding:10px 14px;background:#0004}
+/* jogo */
+.score{display:flex;gap:10px;width:min(520px,100%);margin-bottom:14px}
+.pl{flex:1;border-radius:18px;padding:10px 12px;background:#ffffff14;border:3px solid transparent;text-align:center;transition:.2s}
+.pl .n{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl .p{font-size:30px;line-height:1.1}.pl .s{font-size:28px;font-weight:900}
+.pl.turn{border-color:#ffd23f;background:#ffffff26;transform:translateY(-3px);box-shadow:0 8px 24px #0005}
+.pl.d{flex:.55}.pl.d .s{font-size:22px}
+.status{font-size:22px;font-weight:800;margin:4px 0 12px;min-height:30px;text-align:center}
+.board{position:relative;width:min(88vw,62vh,520px);aspect-ratio:1;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:10px;background:#0003;border-radius:26px}
+.cell{background:#ffffff1a;border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:min(20vw,14vh,110px);cursor:pointer;position:relative;transition:background .15s}
+.cell:hover{background:#ffffff26}
+.cell.ghost::after{content:attr(data-g);opacity:.18}
+.cell span{animation:pop .35s cubic-bezier(.2,1.6,.4,1)}
+.cell.win{background:#ffd23f55;animation:pulse .7s ease-in-out infinite alternate}
+@keyframes pop{0%{transform:scale(0) rotate(-30deg)}100%{transform:scale(1)}}
+@keyframes pulse{to{background:#ffd23f99}}
+svg.line{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+svg.line line{stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-dasharray:200;stroke-dashoffset:200;animation:draw .5s forwards;filter:drop-shadow(0 0 6px #ffd23f)}
+@keyframes draw{to{stroke-dashoffset:0}}
+.actions{display:flex;gap:10px;margin-top:16px;width:min(520px,100%)}.actions button{flex:1;font-size:16px}
+.qr{background:#fff;border-radius:16px;padding:8px;width:220px;height:220px;margin:6px auto}
+.qr svg{width:100%;height:100%}
+.code{text-align:center;font-size:15px;opacity:.9}.code b{font-size:34px;letter-spacing:6px;display:block;color:#ffd23f}
+.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 14px);transform:translateX(-50%);background:#000c;padding:8px 16px;border-radius:999px;font-weight:700;z-index:20}
+canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:10}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<canvas id="fx"></canvas>
+<script>
+const $=s=>document.querySelector(s), app=$('#app');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LINES=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const SETS=[['❌','⭕'],['🐶','🐱'],['🦄','🐸'],['🍓','🍌'],['⭐','❤️'],['🚀','👽']];
+const LS={get:(k,d)=>{try{return JSON.parse(localStorage.getItem('velha_'+k))??d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem('velha_'+k,JSON.stringify(v))}catch(e){}}};
+
+/* ---------- som ---------- */
+let ac;function tone(f,d=.12,type='sine',v=.25,delay=0){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const t=ac.currentTime+delay,o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d+.02)}catch(e){}}
+const sfx={x:()=>tone(660,.12,'triangle'),o:()=>tone(440,.12,'triangle'),win:()=>[523,659,784,1047].forEach((f,i)=>tone(f,.25,'triangle',.25,i*.12)),draw:()=>[392,330].forEach((f,i)=>tone(f,.25,'sine',.2,i*.15)),lose:()=>[392,330,262].forEach((f,i)=>tone(f,.3,'sawtooth',.12,i*.16))};
+function buzz(ms){try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}}
+
+/* ---------- confete ---------- */
+const fx=$('#fx'),fc=fx.getContext('2d');let parts=[];
+function confetti(){fx.width=innerWidth;fx.height=innerHeight;const cols=['#ff5d8f','#4fd1ff','#ffd23f','#7be495','#b98cff'];for(let i=0;i<160;i++)parts.push({x:innerWidth/2,y:innerHeight/2,vx:(Math.random()-.5)*16,vy:-Math.random()*16-4,r:Math.random()*6+4,c:cols[i%5],a:Math.random()*6,life:120});if(parts.length===160)requestAnimationFrame(tickFx)}
+function tickFx(){fc.clearRect(0,0,fx.width,fx.height);parts=parts.filter(p=>p.life-->0);for(const p of parts){p.vy+=.4;p.x+=p.vx;p.y+=p.vy;p.a+=.2;fc.save();fc.translate(p.x,p.y);fc.rotate(p.a);fc.fillStyle=p.c;fc.fillRect(-p.r/2,-p.r/4,p.r,p.r/2);fc.restore()}if(parts.length)requestAnimationFrame(tickFx);else fc.clearRect(0,0,fx.width,fx.height)}
+
+/* ---------- lógica ---------- */
+function winner(b){for(const l of LINES){const[a,c,d]=l;if(b[a]!==null&&b[a]===b[c]&&b[a]===b[d])return{p:b[a],line:l}}return b.every(v=>v!==null)?{p:'draw'}:null}
+function minimax(b,me,turn,depth){const w=winner(b);if(w)return w.p==='draw'?0:(w.p===me?10-depth:depth-10);let best=turn===me?-99:99;for(let i=0;i<9;i++)if(b[i]===null){b[i]=turn;const s=minimax(b,me,1-turn,depth+1);b[i]=null;best=turn===me?Math.max(best,s):Math.min(best,s)}return best}
+function aiMove(b,me,level){const free=b.map((v,i)=>v===null?i:-1).filter(i=>i>=0);const rnd=()=>free[Math.floor(Math.random()*free.length)];
+  if(level==='facil'&&Math.random()<.75)return rnd();if(level==='medio'&&Math.random()<.35)return rnd();
+  let best=-99,moves=[];for(const i of free){b[i]=me;const s=minimax(b,me,1-me,0);b[i]=null;if(s>best){best=s;moves=[i]}else if(s===best)moves.push(i)}return moves[Math.floor(Math.random()*moves.length)]}
+
+/* ---------- estado ---------- */
+// G: {mode:'local'|'cpu'|'host'|'guest', names:[a,b], set, board, turn, starter, score:[x,o,draw], result, level, me}
+let G=null, screen='home', menuCfg={level:LS.get('level','medio'),set:LS.get('set',0)};
+function newGame(mode,names){G={mode,names,set:menuCfg.set,board:Array(9).fill(null),turn:0,starter:0,score:[0,0,0],result:null,level:menuCfg.level,me:mode==='guest'?1:0};screen='game';render()}
+function myTurn(){if(!G||G.result)return false;if(G.mode==='local')return true;if(G.mode==='cpu')return G.turn===0;return G.turn===G.me}
+function play(i,fromNet){
+  if(!G||G.result||G.board[i]!==null)return;
+  if(G.mode==='guest'&&!fromNet){if(G.turn!==1)return;net.send({t:'move',i});return}
+  if(G.mode==='host'&&!fromNet&&G.turn!==0)return;
+  G.board[i]=G.turn;(G.turn===0?sfx.x:sfx.o)();buzz(15);
+  const w=winner(G.board);
+  if(w){G.result=w;if(w.p==='draw'){G.score[2]++;sfx.draw()}else{G.score[w.p]++;
+      const iLost=(G.mode==='cpu'&&w.p===1)||((G.mode==='host'||G.mode==='guest')&&w.p!==G.me);
+      if(iLost)sfx.lose();else{sfx.win();setTimeout(confetti,250)}buzz([60,40,60])}}
+  else G.turn=1-G.turn;
+  sync();render();
+  if(G.mode==='cpu'&&!G.result&&G.turn===1)setTimeout(()=>{if(G&&!G.result&&G.turn===1)play(aiMove(G.board.slice(),1,G.level))},550);
+}
+function again(fromNet){
+  if(G.mode==='guest'&&!fromNet){net.send({t:'again'});return}
+  G.starter=1-G.starter;G.board=Array(9).fill(null);G.turn=G.starter;G.result=null;sync();render();
+  if(G.mode==='cpu'&&G.turn===1)setTimeout(()=>play(aiMove(G.board.slice(),1,G.level)),600);
+}
+function resetScore(){if(G.mode==='guest')return;G.score=[0,0,0];sync();render()}
+
+/* ---------- rede (PeerJS) ---------- */
+const net={peer:null,conn:null,room:null,status:'',send(d){try{this.conn&&this.conn.open&&this.conn.send(d)}catch(e){}},close(){try{this.peer&&this.peer.destroy()}catch(e){}this.peer=this.conn=null}};
+const pid='velhabt-';
+function sync(){if(G&&G.mode==='host')net.send({t:'state',G})}
+function toast(m){const d=document.createElement('div');d.className='toast';d.textContent=m;document.body.appendChild(d);setTimeout(()=>d.remove(),2200)}
+function host(){
+  net.close();const letters='ABCDEFGHJKLMNPQRSTUVWXYZ';net.room=Array.from({length:4},()=>letters[Math.floor(Math.random()*letters.length)]).join('');
+  net.status='conectando';screen='wait';render();
+  net.peer=new Peer(pid+net.room);
+  net.peer.on('open',()=>{net.status='ok';render()});
+  net.peer.on('error',e=>{if(e.type==='unavailable-id'){host()}else{net.status='erro';render()}});
+  net.peer.on('connection',c=>{
+    if(net.conn&&net.conn.open&&G){c.on('open',()=>{c.send({t:'full'});setTimeout(()=>c.close(),300)});return}
+    net.conn=c;
+    c.on('open',()=>{});
+    c.on('data',d=>{
+      if(d.t==='hello'){const me=LS.get('nome','Eu')||'Eu';
+        if(!G||screen!=='game')newGame('host',[me,d.name||'Convidado']);else{G.names[1]=d.name||G.names[1];render()}
+        toast((d.name||'Convidado')+' entrou!');sync()}
+      else if(d.t==='move'&&G&&G.turn===1)play(d.i,true);
+      else if(d.t==='again'&&G&&G.result)again(true);
+    });
+    c.on('close',()=>{if(screen==='game')toast('O outro jogador saiu');net.conn=null;render()});
+  });
+}
+function join(code){
+  code=(code||'').toUpperCase().replace(/[^A-Z]/g,'');if(code.length!==4){toast('Código tem 4 letras');return}
+  net.close();net.room=code;net.status='conectando';screen='joining';render();
+  net.peer=new Peer();
+  net.peer.on('error',e=>{net.status=e.type==='peer-unavailable'?'nosala':'erro';render()});
+  net.peer.on('open',()=>{
+    const c=net.peer.connect(pid+code,{reliable:true});net.conn=c;
+    c.on('open',()=>c.send({t:'hello',name:LS.get('nome','')||'Convidado'}));
+    c.on('data',d=>{
+      if(d.t==='full'){net.status='cheia';render();return}
+      if(d.t==='state'){const prev=G;G=d.G;G.mode='guest';G.me=1;screen='game';
+        if(prev&&G.board.filter(v=>v!==null).length>prev.board.filter(v=>v!==null).length){
+          const w=G.result;if(w&&!(prev.result)){if(w.p==='draw')sfx.draw();else if(w.p===1){sfx.win();setTimeout(confetti,250)}else sfx.lose();buzz([60,40,60])}
+          else{const last=G.board.findIndex((v,i)=>v!==prev.board[i]);(G.board[last]===0?sfx.x:sfx.o)();buzz(15)}}
+        render()}
+    });
+    c.on('close',()=>{if(screen==='game'){toast('A sala fechou');}});
+  });
+}
+const joinUrl=()=>location.origin+location.pathname+'?sala='+net.room;
+function qrSVG(){try{const q=qrcode(0,'M');q.addData(joinUrl());q.make();return q.createSvgTag({cellSize:5,margin:2,scalable:true})}catch(e){return '<p style="color:#000">QR indisponível</p>'}}
+
+/* ---------- telas ---------- */
+const H={
+  go(s){screen=s;render()},
+  home(){net.close();G=null;screen='home';render()},
+  set(k,v){menuCfg[k]=v;LS.set(k,v);render()},
+  startLocal(){const a=$('#n1').value.trim()||'Jogador 1',b=$('#n2').value.trim()||'Jogador 2';LS.set('n1',a);LS.set('n2',b);newGame('local',[a,b])},
+  startCpu(){const a=$('#n1').value.trim()||'Você';LS.set('nome',a);newGame('cpu',[a,'🤖 Computador'])},
+  host(){const a=$('#n1').value.trim()||'Eu';LS.set('nome',a);host()},
+  join(){const a=$('#n1').value.trim()||'Convidado';LS.set('nome',a);join($('#code').value)},
+  play(i){if(G&&(G.mode==="guest"||myTurn()))play(i)}, again(){again()}, resetScore,
+};
+function setPicker(){return `<label>Peças</label><div class="pieces">${SETS.map((s,i)=>`<button class="${menuCfg.set===i?'on':''}" onclick="H.set('set',${i})">${s[0]}${s[1]}</button>`).join('')}</div>`}
+function render(){
+  if(screen==='home'){app.innerHTML=`<h1><span class="x">X</span> Jogo da Velha <span class="o">O</span></h1><div class="sub">Escolha como quer jogar</div>
+    <div class="card">
+      <button class="big pink" onclick="H.go('local')">👫 2 jogadores aqui<small>Os dois no mesmo iPad ou celular</small></button>
+      <button class="big blue" onclick="H.go('cpu')">🤖 Contra o computador<small>Fácil, médio ou impossível</small></button>
+      <button class="big green" onclick="H.go('online')">📱 Online, cada um no seu celular<small>Cria uma sala e o outro entra pelo QR ou código</small></button>
+    </div>`;return}
+  if(screen==='local'){app.innerHTML=`<button class="back" onclick="H.home()">‹ Voltar</button><div class="card"><h2 style="margin-top:0">👫 2 jogadores</h2>
+    <label>Jogador 1 (começa)</label><input id="n1" maxlength="14" value="${esc(LS.get('n1','Jogador 1'))}">
+    <label>Jogador 2</label><input id="n2" maxlength="14" value="${esc(LS.get('n2','Jogador 2'))}">
+    ${setPicker()}<button class="big pink" style="text-align:center;margin-top:16px" onclick="H.startLocal()">▶ Jogar</button></div>`;return}
+  if(screen==='cpu'){const L={facil:'😊 Fácil',medio:'🙂 Médio',dificil:'😈 Impossível'};app.innerHTML=`<button class="back" onclick="H.home()">‹ Voltar</button><div class="card"><h2 style="margin-top:0">🤖 Contra o computador</h2>
+    <label>Seu nome</label><input id="n1" maxlength="14" value="${esc(LS.get('nome','Você'))}">
+    <label>Dificuldade</label><div class="seg">${Object.keys(L).map(k=>`<button class="${menuCfg.level===k?'on':''}" onclick="H.set('level','${k}')">${L[k]}</button>`).join('')}</div>
+    ${setPicker()}<button class="big blue" style="text-align:center;margin-top:16px" onclick="H.startCpu()">▶ Jogar</button></div>`;return}
+  if(screen==='online'){const sala=new URLSearchParams(location.search).get('sala')||'';app.innerHTML=`<button class="back" onclick="H.home()">‹ Voltar</button><div class="card"><h2 style="margin-top:0">📱 Online</h2>
+    <label>Seu nome</label><input id="n1" maxlength="14" value="${esc(LS.get('nome',''))}" placeholder="Seu nome">
+    ${setPicker()}
+    <button class="big green" style="text-align:center;margin-top:14px" onclick="H.host()">➕ Criar sala</button>
+    <label style="margin-top:16px">Ou entre numa sala com o código</label>
+    <div class="row"><input id="code" maxlength="4" placeholder="ABCD" value="${esc(sala)}" style="text-transform:uppercase;letter-spacing:6px;text-align:center;font-weight:800"><button class="gold" style="flex:.6" onclick="H.join()">🔑 Entrar</button></div></div>`;return}
+  if(screen==='wait'){app.innerHTML=`<button class="back" onclick="H.home()">‹ Sair</button><div class="card" style="text-align:center"><h2 style="margin-top:0">Esperando o outro jogador…</h2>
+    ${net.status==='erro'?'<p style="color:#ffb0b0">Sem conexão com o servidor. Confira a internet e tente de novo.</p><button class="green" onclick="H.host()">Tentar de novo</button>':
+    `<div class="qr">${qrSVG()}</div><div class="code">Leia o QR com a câmera do celular<br>ou digite o código<b>${net.room}</b></div>${net.status==='ok'?'':'<p style="opacity:.7">Conectando…</p>'}`}</div>`;return}
+  if(screen==='joining'){const m={conectando:'Entrando na sala '+net.room+'…',nosala:'Sala '+net.room+' não encontrada.',cheia:'Essa sala já tem 2 jogadores.',erro:'Sem conexão. Confira a internet.'};
+    app.innerHTML=`<button class="back" onclick="H.home()">‹ Voltar</button><div class="card" style="text-align:center"><h2 style="margin-top:0">${m[net.status]||m.conectando}</h2>${net.status==='conectando'?'':'<button class="gold" onclick="H.go(\'online\')">Digitar outro código</button>'}</div>`;return}
+  if(screen==='game')renderGame();
+}
+function renderGame(){
+  const P=SETS[G.set]||SETS[0],r=G.result;
+  let st;
+  if(r){if(r.p==='draw')st='🤝 Deu velha!';else st=`🏆 ${esc(G.names[r.p])} venceu!`}
+  else if(G.mode==='cpu')st=G.turn===0?'Sua vez '+P[0]:'🤖 Pensando…';
+  else if(G.mode==='host'||G.mode==='guest')st=G.turn===G.me?'Sua vez '+P[G.me]:`Vez de ${esc(G.names[G.turn])}…`;
+  else st=`Vez de ${esc(G.names[G.turn])} ${P[G.turn]}`;
+  const off=(G.mode==='host'||G.mode==='guest')&&!(net.conn&&net.conn.open);
+  const can=myTurn();
+  let line='';
+  if(r&&r.line){const c=i=>[(i%3)*33.33+16.67,Math.floor(i/3)*33.33+16.67];const[a,b]=[c(r.line[0]),c(r.line[2])];
+    const dx=(b[0]-a[0])*.18,dy=(b[1]-a[1])*.18;
+    line=`<svg class="line" viewBox="0 0 100 100"><line x1="${a[0]-dx}" y1="${a[1]-dy}" x2="${b[0]+dx}" y2="${b[1]+dy}" pathLength="200"/></svg>`}
+  app.innerHTML=`<button class="back" onclick="H.home()">‹ Sair</button>
+  <div class="score">
+    <div class="pl ${!r&&G.turn===0?'turn':''}"><div class="p">${P[0]}</div><div class="n">${esc(G.names[0])}</div><div class="s">${G.score[0]}</div></div>
+    <div class="pl d"><div class="p">🤝</div><div class="n">Velha</div><div class="s">${G.score[2]}</div></div>
+    <div class="pl ${!r&&G.turn===1?'turn':''}"><div class="p">${P[1]}</div><div class="n">${esc(G.names[1])}</div><div class="s">${G.score[1]}</div></div>
+  </div>
+  <div class="status">${off?'⚠️ Outro jogador desconectado':st}</div>
+  <div class="board">${G.board.map((v,i)=>`<div class="cell ${r&&r.line&&r.line.includes(i)?'win':''} ${v===null&&can?'ghost':''}" data-g="${P[G.turn]}" onclick="H.play(${i})">${v===null?'':`<span>${P[v]}</span>`}</div>`).join('')}${line}</div>
+  <div class="actions">${r?`<button class="gold" onclick="H.again()">🔁 Jogar de novo</button>`:''}${G.mode!=='guest'?`<button onclick="H.resetScore()">🧹 Zerar placar</button>`:''}</div>`;
+}
+window.addEventListener('resize',()=>{fx.width=innerWidth;fx.height=innerHeight});
+try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}
+const sala=new URLSearchParams(location.search).get('sala');
+if(sala){screen='online'}
+render();
+</script>
+</body>
+</html>
