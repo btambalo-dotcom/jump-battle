@@ -80,6 +80,11 @@ input,select{font-family:inherit;-webkit-user-select:text;user-select:text}
 .fly{position:fixed;z-index:30;pointer-events:none}
 /* lobby host */
 .lobby{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:4vw;padding:20px;background:radial-gradient(ellipse at 50% 40%,#1f8a4c,#0a4a26 75%,#052615)}
+.lobby.hl{flex-direction:column;justify-content:flex-start;overflow:auto;gap:14px;padding:calc(env(safe-area-inset-top) + 14px) 12px 30px}
+.lobby.hl h1{font-size:44px}.lobby.hl .qr{width:190px;height:190px}.lobby.hl .panel{min-width:0;width:100%}
+.lobby.hl .row label{width:70px}.lobby.hl .seg button{font-size:12px;padding:8px 4px}
+.pmenu{background:rgba(0,0,0,.3);color:#fff;font-size:20px;padding:2px 10px;border-radius:8px;margin-left:8px}
+.ptoast{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 92px);transform:translateX(-50%);z-index:15;background:rgba(0,0,0,.8);border:2px solid #ffd23f;padding:6px 14px;border-radius:999px;font-weight:800;font-size:14px;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis;animation:tin .4s ease-out;pointer-events:none}
 .lobby .col{display:flex;flex-direction:column;gap:12px;align-items:center}
 .lobby h1{margin:0;font-family:Georgia,serif;font-size:64px;color:#ffd23f;text-shadow:0 4px 0 #7a1010,0 8px 20px rgba(0,0,0,.6)}
 .qr{background:#fff;padding:12px;border-radius:16px;width:250px;height:250px}
@@ -123,7 +128,7 @@ input,select{font-family:inherit;-webkit-user-select:text;user-select:text}
 .pst.my{color:#ffd23f;animation:blink 1s infinite alternate}
 @keyframes blink{to{opacity:.55}}
 .pmesa{display:flex;justify-content:center;gap:8px;padding:4px 10px;min-height:20px}
-.pmesa .m{width:52px;text-align:center;font-size:9px;opacity:.95}
+.pmesa .m{width:60px;text-align:center;font-size:9px;opacity:.95}
 .pmesa .m span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hand{flex:1;display:flex;justify-content:center;align-items:flex-end;padding:0 4px 26px;min-height:0;position:relative}
 .hand .hc{width:min(37vw,31vh);margin:0 -5vw;transition:transform .2s;transform-origin:50% 120%}
@@ -275,6 +280,8 @@ function horn(){[220,277,330].forEach((f,i)=>tone(f,i*.05,.5,'sawtooth',.12))}
 function shuffleSnd(){for(let i=0;i<8;i++)setTimeout(()=>slap(.25),i*45)}
 function say(t){try{const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';u.rate=1.05;u.pitch=1.1;const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.toLowerCase().startsWith('pt-br'))||speechSynthesis.getVoices().find(v=>v.lang&&v.lang.toLowerCase().startsWith('pt'));if(v)u.voice=v;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
 
+/* ---------- tela sempre acesa ---------- */
+let wl=null;function keepAwake(){const f=()=>{try{if(navigator.wakeLock&&!document.hidden)navigator.wakeLock.request('screen').then(l=>wl=l).catch(()=>{})}catch(e){}};f();document.addEventListener('visibilitychange',f)}
 /* ---------- tela cheia ---------- */
 function isApp(){return navigator.standalone||matchMedia('(display-mode: fullscreen),(display-mode: standalone)').matches}
 function toggleFS(){const d=document,el=d.documentElement;if(d.fullscreenElement||d.webkitFullscreenElement){(d.exitFullscreen||d.webkitExitFullscreen).call(d);return}const f=el.requestFullscreen||el.webkitRequestFullscreen;if(f){try{const r=f.call(el);if(r&&r.catch)r.catch(()=>fsHelp())}catch(e){fsHelp()}}else fsHelp()}
@@ -285,8 +292,9 @@ const app=document.getElementById('app');
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 
 /* ================= iPad (MESA) ================= */
-function host(){
-  const KEY='truco_mesa_v1';
+function host(opt={}){
+  const HL=!!opt.headless;
+  const KEY=HL?'truco_cel_v1':'truco_mesa_v1';
   let S=null;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
   if(!S||!S.room){
     const L='ABCDEFGHJKLMNPQRSTUVWXYZ';let c='';for(let i=0;i<4;i++)c+=L[Math.random()*L.length|0];
@@ -302,18 +310,20 @@ function host(){
   const joinUrl=()=>location.origin+location.pathname+'?sala='+S.room;
   const peerId=()=>'trucobt-'+S.room;
 
+  function attach(c,isOpen){
+    const op=()=>{c.pid=c.metadata?.pid;c.seat=S.seats.findIndex(s=>s&&s.pid===c.pid);if(c.seat<0)c.seat=null;
+      for(const o of conns){if(o!==c&&o.pid===c.pid){try{o.close()}catch(e){}conns.delete(o)}}
+      conns.add(c);sendTo(c);render()};
+    if(isOpen)setTimeout(op,0);else c.on('open',op);
+    c.on('close',()=>{conns.delete(c);render()});
+    c.on('data',d=>onData(c,d));
+  }
   function startPeer(){
     if(typeof Peer==='undefined'){setTimeout(startPeer,2000);return}
     try{peer&&peer.destroy()}catch(e){}
     netOk=false;peer=new Peer(peerId());
     peer.on('open',()=>{netOk=true;render()});
-    peer.on('connection',c=>{
-      c.on('open',()=>{c.pid=c.metadata?.pid;c.seat=S.seats.findIndex(s=>s&&s.pid===c.pid);if(c.seat<0)c.seat=null;
-        for(const o of conns){if(o!==c&&o.pid===c.pid){try{o.close()}catch(e){}conns.delete(o)}}
-        conns.add(c);sendTo(c);render()});
-      c.on('close',()=>{conns.delete(c);render()});
-      c.on('data',d=>onData(c,d));
-    });
+    peer.on('connection',c=>attach(c,false));
     peer.on('disconnected',()=>{netOk=false;render();setTimeout(()=>{try{if(!peer.destroyed)peer.reconnect()}catch(e){}},1500)});
     peer.on('error',e=>{netOk=false;render();if(['unavailable-id','network','server-error','socket-error','socket-closed'].includes(e.type))setTimeout(startPeer,e.type==='unavailable-id'?5000:3000)});
   }
@@ -325,7 +335,7 @@ function host(){
     const team=teamOf(i),h=S.hands[i]||[];
     const v={t:'st',seat:i,team,name:nm(i),n:S.n,names:S.seats.slice(0,S.n).map((s,k)=>nm(k)),teamNames:S.teamNames,mode:S.mode,
       score:S.score,games:S.games,alvo:M().alvo,value:S.value,vals:M().vals,phase:S.phase,turn:S.turn,handId:S.handId,vaza:S.vaza,vazaRes:S.vazaRes,
-      vira:S.vira,ferro:S.ferro,msg:S.msg,dealer:S.dealer,winSeat:S.winSeat,
+      vira:S.vira,ferro:S.ferro,msg:S.msg,flash:S.flash,dealer:S.dealer,winSeat:S.winSeat,
       table:S.table.map(x=>({seat:x.seat,card:x.covered?'X':x.card})),
       hand:S.ferro&&S.phase!=='lobby'?h.map(()=>'X'):h};
     const ni=M().vals.indexOf(S.value)+1;
@@ -617,6 +627,7 @@ Responda SOMENTE com um JSON numa linha, com a ação e opcionalmente "fala": um
 
   /* ----- render ----- */
   function render(){
+    if(HL){if(S.phase==='lobby')renderLobby();else window.PD&&PD();return}
     let fsb=document.getElementById('fsb');
     if(!fsb){fsb=document.createElement('button');fsb.id='fsb';fsb.className='fsbtn';fsb.onclick=toggleFS;document.body.appendChild(fsb)}
     fsb.textContent=(document.fullscreenElement||document.webkitFullscreenElement)?'⤡ Sair':'⛶ Tela cheia';fsb.style.display=isApp()?'none':'';
@@ -662,16 +673,17 @@ Responda SOMENTE com um JSON numa linha, com a ação e opcionalmente "fala": um
   function qrSVG(){try{const q=qrcode(0,'M');q.addData(joinUrl());q.make();return q.createSvgTag({cellSize:5,margin:2,scalable:true})}catch(e){return '<p style="color:#000">QR indisponível</p>'}}
   function menuHTML(){return `<div class="menu" onclick="if(event.target===this)H.menu()"><div class="panel">
     <div class="qr" style="margin:0 auto">${qrSVG()}</div><div class="code" style="margin:8px 0">Sala <b>${S.room}</b><br>Para trocar/reconectar um jogador, leia o QR</div>
-    ${S.seats.slice(0,S.n).map((s,i)=>`<button onclick="H.kick(${i})">🔄 Liberar lugar de ${esc(nm(i))}</button>${s&&!s.bot?`<button onclick="H.bot(${i})">🤖 Robô no lugar de ${esc(nm(i))}</button>`:''}`).join('')}
+    ${S.seats.slice(0,S.n).map((s,i)=>HL&&i===0?'':`<button onclick="H.kick(${i})">🔄 Liberar lugar de ${esc(nm(i))}</button>${s&&!s.bot?`<button onclick="H.bot(${i})">🤖 Robô no lugar de ${esc(nm(i))}</button>`:''}`).join('')}
     <button onclick="H.again()">🔁 Reiniciar placar</button>
     <button onclick="H.lobby()">⚙️ Voltar ao lobby (regras/jogadores)</button>
+    ${HL?`<button onclick="location.href=location.pathname">🏠 Início</button>`:''}
     <button onclick="H.menu()">✖ Fechar</button></div></div>`}
   function renderLobby(){
     const seats=S.seats.slice(0,S.n),full=seats.every(Boolean);
-    const slot=i=>{const s=S.seats[i];return `<div class="slot ${s?'':'empty'}" style="--c:${TEAMC[teamOf(i)]}"><div><small>Lugar ${i+1} · ${esc(S.teamNames[teamOf(i)])}</small>${s?esc(s.name)+(online(i)?' 🟢':' 🔴'):'Aguardando…'}</div>${s?`<button onclick="H.kick(${i})">✖</button>`:`<button style="opacity:1;font-size:13px;background:rgba(255,255,255,.15);border-radius:8px;padding:4px 8px" onclick="H.bot(${i})">🤖 Robô</button>`}</div>`};
-    app.innerHTML=`<div class="lobby"><div class="col"><h1>TRUCO</h1><div class="qr">${qrSVG()}</div>
-      <div class="code">Cada jogador lê o QR com o celular<br>Sala <b>${S.room}</b></div>${netOk?'':'<div class="code" style="color:#ffb0b0">Conectando ao servidor…</div>'}</div>
-      <div class="panel"><h3>Regras</h3>
+    const slot=i=>{const s=S.seats[i];return `<div class="slot ${s?'':'empty'}" style="--c:${TEAMC[teamOf(i)]}"><div><small>Lugar ${i+1} · ${esc(S.teamNames[teamOf(i)])}</small>${s?esc(s.name)+(online(i)?' 🟢':' 🔴'):'Aguardando…'}</div>${s&&HL&&i===0?'<small>você</small>':s?`<button onclick="H.kick(${i})">✖</button>`:`<button style="opacity:1;font-size:13px;background:rgba(255,255,255,.15);border-radius:8px;padding:4px 8px" onclick="H.bot(${i})">🤖 Robô</button>`}</div>`};
+    app.innerHTML=`<div class="lobby ${HL?'hl':''}"><div class="col"><h1>TRUCO</h1><div class="qr">${qrSVG()}</div>
+      <div class="code">${HL?'O outro jogador lê este QR com a câmera do celular dele':'Cada jogador lê o QR com o celular'}<br>Sala <b>${S.room}</b></div>${netOk?'':'<div class="code" style="color:#ffb0b0">Conectando ao servidor…</div>'}</div>
+      <div class="panel">${HL?`<div class="row"><label>Seu nome</label><input value="${esc(S.seats[0]?.name||'')}" maxlength="14" onchange="H.myname(this.value)"></div>`:''}<h3>Regras</h3>
        <div class="row"><label>Modo</label><div class="seg">${Object.keys(MODES).map(k=>`<button class="${S.mode===k?'on':''}" onclick="H.set('mode','${k}')">${k==='paulista'?'Paulista':'Mineiro'}</button>`).join('')}</div></div>
        <div class="row"><label>Jogadores</label><div class="seg">${[2,4,6].map(k=>`<button class="${S.n===k?'on':''}" onclick="H.set('n',${k})">${k} (${k/2}×${k/2})</button>`).join('')}</div></div>
        <div class="row"><label>Robôs</label><div class="seg"><button class="${aiOn?'':'on'}" onclick="H.ai(0)">🤖 Normal</button><button class="${aiOn?'on':''}" onclick="H.ai(1)">🧠 IA Claude</button></div></div>
@@ -697,18 +709,32 @@ Responda SOMENTE com um JSON numa linha, com a ação e opcionalmente "fala": um
     start(){if(!S.seats.slice(0,S.n).every(Boolean))return;startGame()},
     again(){menu=false;S.score=[0,0];S.dealer=(S.dealer+1)%S.n;startGame()},
     lobby(){if(!confirm('Voltar ao lobby? O placar atual será zerado.'))return;menu=false;clearTimeout(timer);S.phase='lobby';S.score=[0,0];S.hands=[];S.table=[];commit()},
-    menu(){menu=!menu;render()}
+    menu(){menu=!menu;render()},
+    isMenu:()=>menu,menuHTML:()=>menuHTML(),lobbyRender:()=>renderLobby(),
+    myname(v){v=v.trim().slice(0,14)||'Eu';localStorage.setItem('truco_nome',v);if(S.seats[0])S.seats[0].name=v;commit()}
   };
   while(S.seats.length<6)S.seats.push(null);
   document.addEventListener('fullscreenchange',render);document.addEventListener('webkitfullscreenchange',render);
   document.addEventListener('touchstart',()=>ac(),{once:true});document.addEventListener('click',()=>ac(),{once:true});
+  if(HL){
+    if(S.phase==='lobby'&&S.n===4&&!S.seats.some(Boolean))S.n=2;
+    const pair=()=>{const mk=()=>({h:{},open:true,on(e,f){(this.h[e]=this.h[e]||[]).push(f)},emit(e,...a){(this.h[e]||[]).forEach(f=>f(...a))},close(){}});const a=mk(),b=mk();
+      a.send=d=>setTimeout(()=>b.emit('data',JSON.parse(JSON.stringify(d))),0);b.send=d=>setTimeout(()=>a.emit('data',JSON.parse(JSON.stringify(d))),0);return[a,b]};
+    const [hc,pc]=pair();const lp='local-'+(localStorage.getItem('truco_pid')||'x');hc.metadata={pid:lp};
+    if(!S.seats[0]||S.seats[0].pid!==lp)S.seats[0]={pid:lp,name:localStorage.getItem('truco_nome')||'Eu'};
+    attach(hc,true);
+    phone(S.room,{local:pc});
+  }
+  keepAwake();
   render();startPeer();resumeTimers();botCheck();
   setInterval(()=>{if(S.phase!=='lobby')render()},5000);
 }
 
 /* ================= CELULAR (JOGADOR) ================= */
-function phone(room){
+function phone(room,opt={}){
+  const LOC=opt.local||null;
   let pid=localStorage.getItem('truco_pid');if(!pid){pid=Math.random().toString(36).slice(2,10);localStorage.setItem('truco_pid',pid)}
+  let seenFlash=null,flashTxt='',flashUntil=0;
   let peer=null,conn=null,st=null,lobby=null,status='conectando',sel=null,cover=false,lastHand=-1,throwing=false,lastTurnBuzz=null,lastPend=null;
   const send=d=>{if(conn&&conn.open)try{conn.send(d)}catch(e){}};
   function connect(){
@@ -722,7 +748,9 @@ function phone(room){
     conn=peer.connect('trucobt-'+room,{metadata:{pid},reliable:true});
     conn.on('open',()=>{status='ok';draw()});
     conn.on('close',()=>{status='off';draw()});
-    conn.on('data',d=>{
+    conn.on('data',handle);
+  }
+  function handle(d){
       if(!d)return;
       if(d.t==='lobby'){lobby=d;st=null;draw();return}
       if(d.t!=='st')return;
@@ -736,10 +764,10 @@ function phone(room){
       lastPend=pk;
       if(!myTurn)cover=false;
       throwing=false;st=d;lobby=null;draw(newHand);lastHand=d.handId;
-    });
   }
-  setInterval(()=>{if(conn&&conn.open)return;if(peer&&peer.open&&!peer.destroyed)openConn();else connect()},4000);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!(conn&&conn.open)){if(peer&&peer.open)openConn();else connect()}});
+  if(LOC){conn=LOC;status='ok';LOC.on('data',handle);window.PD=()=>draw()}
+  if(!LOC)setInterval(()=>{if(conn&&conn.open)return;if(peer&&peer.open&&!peer.destroyed)openConn();else connect()},4000);
+  if(!LOC)document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!(conn&&conn.open)){if(peer&&peer.open)openConn();else connect()}});
   document.addEventListener('touchstart',()=>ac(),{once:true});
 
   window.P={
@@ -780,6 +808,7 @@ function phone(room){
     });
   }
   function draw(deal){
+    if(LOC&&(!st||st.phase==='lobby'||H.lobbyRender&&!st)){H.lobbyRender();return}
     if(!st){
       if(lobby){
         const nome=esc(document.getElementById('nome')?.value??(localStorage.getItem('truco_nome')||''));
@@ -788,13 +817,13 @@ function phone(room){
           <input id="nome" placeholder="Seu nome" maxlength="14" value="${nome}">${tm(0)}${tm(1)}
           <div style="text-align:center;font-size:13px;opacity:.7">Times intercalados na mesa: parceiro fica na sua frente.</div></div></div>`;
       }else{
-        app.innerHTML=`<div class="ph"><div class="wait"><div class="spin"></div><p>Conectando à mesa…</p><p style="font-size:13px;opacity:.7">Deixe o Truco aberto no iPad.</p></div></div>`;
+        app.innerHTML=`<div class="ph"><div class="wait"><div class="spin"></div><p>Conectando à mesa…</p><p style="font-size:13px;opacity:.7">Deixe o Truco aberto na mesa (iPad ou celular de quem criou o jogo).</p></div></div>`;
       }
       return;
     }
     const me=st.team,c=TEAMC[me],myTurn=st.phase==='play'&&st.turn===st.seat;
-    if(st.phase==='lobby'){app.innerHTML=`<div class="ph"><div class="phd" style="--c:${c}"><span>${esc(st.name)}</span><small>Time ${esc(st.teamNames[me])} ${status==='ok'?'🟢':'🔴'}</small></div><div class="wait"><div style="font-size:70px">🃏</div><p style="font-size:20px"><b>Você está no lugar ${st.seat+1}</b></p><p style="opacity:.8">Parceiro${st.n>2?'s':''}: ${esc(st.names.filter((_,k)=>k%2===me&&k!==st.seat).join(', ')||'—')}</p><p style="opacity:.7;font-size:14px">Esperando começar no iPad…</p><button class="b-no" style="padding:10px 18px;border-radius:12px;color:#fff;font-weight:700" onclick="P.sair()">Trocar de lugar</button></div></div>`;return}
-    const head=`<div class="phd" style="--c:${c}"><span>${esc(st.name)}</span><small>Time ${esc(st.teamNames[me])} ${status==='ok'?'🟢':'🔴'}</small></div>`;
+    if(st.phase==='lobby'){app.innerHTML=`<div class="ph"><div class="phd" style="--c:${c}"><span>${esc(st.name)}</span><small>Time ${esc(st.teamNames[me])} ${status==='ok'?'🟢':'🔴'}</small></div><div class="wait"><div style="font-size:70px">🃏</div><p style="font-size:20px"><b>Você está no lugar ${st.seat+1}</b></p><p style="opacity:.8">Parceiro${st.n>2?'s':''}: ${esc(st.names.filter((_,k)=>k%2===me&&k!==st.seat).join(', ')||'—')}</p><p style="opacity:.7;font-size:14px">Esperando começar na mesa…</p><button class="b-no" style="padding:10px 18px;border-radius:12px;color:#fff;font-weight:700" onclick="P.sair()">Trocar de lugar</button></div></div>`;return}
+    const head=`<div class="phd" style="--c:${c}"><span>${esc(st.name)}</span><small>Time ${esc(st.teamNames[me])} ${LOC?`<button class="pmenu" onclick="H.menu()">☰</button>`:(status==='ok'?'🟢':'🔴')}</small></div>`;
     const sc=`<div class="psc"><span class="t ${me===0?'me':''}" style="--c:${TEAMC[0]}">${esc(st.teamNames[0])} ${st.score[0]}</span>×<span class="t ${me===1?'me':''}" style="--c:${TEAMC[1]}">${st.score[1]} ${esc(st.teamNames[1])}</span><span class="vl">Vale ${st.value}</span></div>`;
     const vz=[0,1,2].map(k=>{const r=st.vazaRes[k];return `<b style="background:${r===undefined?'transparent':r<0?'#999':TEAMC[r]}"></b>`}).join('');
     const info=`<div class="pinfo">${st.vira?cardHTML(st.vira):''}<div class="mt">${st.mode==='paulista'?`Manilha: <b>${manRankOf(st.mode,st.vira)}</b>`:`Manilhas: <b>4♣ 7♥ A♠ 7♦</b>`}<br>${st.ferro?'<b>Mão de ferro!</b> às cegas':''}</div><div class="vz">${vz}</div></div>`;
@@ -827,13 +856,29 @@ function phone(room){
         <div class="bt" style="margin-top:10px"><button class="b-ok" onclick="P.onze('joga')">🃏 JOGAR</button><button class="b-no" onclick="P.onze('corre')">🏃 CORRER</button></div></div></div>`;
     }
     const hint=myTurn?`<div class="hint">Toque para escolher · toque de novo ou arraste pra cima para jogar</div>`:'';
-    app.innerHTML=`<div class="ph">${head}${status!=='ok'?'<div class="warn">Reconectando…</div>':''}${sc}${info}<div class="pst ${myTurn?'my':''}">${status_}</div>${mesa}<div class="hand">${hint}${hv}</div>${acts}${modal}</div>`;
+    if(st.flash&&st.flash.id!==seenFlash){seenFlash=st.flash.id;flashTxt=st.flash.text+(st.flash.sub?' · '+st.flash.sub:'');flashUntil=Date.now()+2800;setTimeout(()=>draw(),2900)}
+    const ftoast=Date.now()<flashUntil?`<div class="ptoast">${esc(flashTxt)}</div>`:'';
+    const endb=LOC&&st.phase==='gameEnd'?`<div class="pact"><button class="pl" onclick="H.again()">▶ Nova partida</button></div>`:'';
+    app.innerHTML=`<div class="ph">${head}${status!=='ok'?'<div class="warn">Reconectando…</div>':''}${sc}${info}<div class="pst ${myTurn?'my':''}">${status_}</div>${mesa}<div class="hand">${hint}${hv}</div>${acts}${modal}${ftoast}${endb}</div>`;
+    if(LOC&&H.isMenu())app.insertAdjacentHTML('beforeend',H.menuHTML());
     bindSwipe();
   }
-  draw();connect();
+  draw();if(!LOC)connect();
 }
 
-if(params.get('sala'))phone(params.get('sala').toUpperCase());else host();
+function chooser(){
+  app.innerHTML=`<div class="ph"><div class="join" style="justify-content:center"><h1>TRUCO</h1>
+   <button class="go" onclick="startHL()">📱 Jogar sem iPad<br><small style="font-size:13px;font-weight:600">este celular é a mesa · o outro lê o QR</small></button>
+   <button class="go" style="background:rgba(255,255,255,.15);color:#fff;box-shadow:none" onclick="startMesa()">📺 Este aparelho é a mesa</button>
+   <p style="text-align:center;font-size:14px;opacity:.8">Para entrar no jogo de outra pessoa, leia o QR dela com a câmera.</p></div></div>`;
+}
+function startHL(){localStorage.setItem('truco_modo','cel');ac();host({headless:true})}
+function startMesa(){localStorage.setItem('truco_modo','mesa');host()}
+const modo=params.get('modo');
+if(params.get('sala'))phone(params.get('sala').toUpperCase());
+else if(modo==='celular')startHL();
+else if(modo==='mesa'||!matchMedia('(max-width: 760px)').matches)host();
+else chooser();
 </script>
 </body>
 </html>
