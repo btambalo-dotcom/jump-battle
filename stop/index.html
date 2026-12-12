@@ -149,13 +149,17 @@ details summary::-webkit-details-marker{display:none}
 .ans li{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;background:var(--paper);border:2px solid var(--ink);border-radius:14px;padding:8px 10px}
 .ans .who{font-size:13px;font-weight:900;color:var(--muted)}
 .ans .w{font-family:var(--hand);font-size:28px;line-height:1.05;color:#1a3a8a;word-break:break-word}
-.ans li.s-empty .w,.ans li.s-letter .w,.ans li.s-voted .w{color:#999;text-decoration:line-through}
+.ans li.s-empty .w,.ans li.s-letter .w,.ans li.s-voted .w,.ans li.s-ai .w,.ans li.s-no .w{color:#999;text-decoration:line-through}
 .ans li.s-empty .w{text-decoration:none;font-family:var(--body);font-size:16px;font-style:italic}
 .pts{font-family:var(--disp);font-size:20px;min-width:44px;text-align:center;border-radius:10px;padding:4px 6px;border:2px solid var(--ink)}
 .pts.p10{background:var(--green);color:#fff}.pts.p5{background:var(--sun)}.pts.p0{background:#eee;color:#888}
 .why{font-size:12px;font-weight:900;color:var(--muted)}
 .vote{border:2px solid var(--ink);border-radius:10px;padding:5px 8px;font-size:14px;background:#fff;margin-top:4px}
 .vote.on{background:var(--red);color:#fff}
+.vote.ok{background:var(--green);color:#fff}
+.vbtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.aibox{background:#fff;border:3px solid var(--ink);border-radius:14px;padding:10px 12px;font-weight:900;text-align:center;box-shadow:0 4px 0 var(--ink)}
+.aibox.off{background:#ffe3e3}
 .legend{font-size:13px;font-weight:800;color:var(--muted);text-align:center;line-height:1.4}
 
 /* ----- placar ----- */
@@ -276,11 +280,11 @@ function hostKey(){return 'stop_host_'+room}
 function hostCreate(){
   room=newRoomCode();bIdx=0;isHost=true;
   S={room,b:0,hostPid:PID,phase:'lobby',players:[{pid:PID,name:myName,score:0,seen:Date.now()}],cats:PRESETS['Clássico'].slice(),rounds:5,time:120,excl:['K','W','X','Y'],
-     round:0,letter:'',used:[],ans:{},stopBy:'',stopAt:0,sortAt:0,endsAt:0,rc:0,votes:{},rpts:{},hist:[]};
+     round:0,letter:'',used:[],ans:{},stopBy:'',stopAt:0,sortAt:0,endsAt:0,rc:0,votes:{},ovr:{},ai:null,rpts:{},hist:[]};
   history.replaceState(null,'','?sala='+room);
   hostBoot();
 }
-function hostResume(){isHost=true;S=LS.get(hostKey(),null);bIdx=S.b||0;hostBoot()}
+function hostResume(){isHost=true;S=LS.get(hostKey(),null);bIdx=S.b||0;S.ovr=S.ovr||{};hostBoot();if(S.phase==='review'&&S.ai&&S.ai.st==='load')runAI()}
 function hostBoot(){
   pub();netStart();
   setInterval(hostTick,400);
@@ -300,7 +304,7 @@ function view(){
     left:S.phase==='play'&&S.endsAt?Math.max(0,S.endsAt-now):null,
     sortLeft:S.phase==='sort'?Math.max(0,S.sortAt+SORT_MS-now):0,
     stopLeft:S.phase==='stopping'?Math.max(0,S.stopAt+STOP_MS-now):0,
-    ans:reveal?S.ans:null,votes:reveal?S.votes:null};
+    ans:reveal?S.ans:null,votes:reveal?S.votes:null,ovr:reveal?S.ovr:null,ai:reveal?S.ai:null};
 }
 function findP(pid){return S.players.find(p=>p.pid===pid)}
 function hostHandle(m){
@@ -315,6 +319,10 @@ function hostHandle(m){
   if(!p)return;p.seen=Date.now();
   if(m.t==='ans'){if(m.round===S.round&&(S.phase==='play'||S.phase==='stopping')){const b=filled(m.pid);S.ans[m.pid]=cleanAns(m.a);if(filled(m.pid)!==b)pub();else save()}}
   else if(m.t==='stop'){if(m.round===S.round&&S.phase==='play'){S.ans[m.pid]=cleanAns(m.a);if(filled(m.pid)>=S.cats.length)doStop(p.name)}}
+  else if(m.t==='ovr'){if(S.phase!=='review'||!/^\d+\|/.test(m.k))return;const owner=m.k.split('|')[1];
+    if(m.pid===S.hostPid){if(m.v==='ok'||m.v==='no')S.ovr[m.k]=m.v;else delete S.ovr[m.k]}
+    else if(owner===m.pid&&S.ovr[m.k]!=='ok'){if(m.v==='no')S.ovr[m.k]='no';else if(S.ovr[m.k]==='no')delete S.ovr[m.k]}
+    pub()}
   else if(m.t==='vote'){if(S.phase!=='review')return;const k=m.k;if(!/^\d+\|/.test(k)||k.split('|')[1]===m.pid)return;
     const arr=S.votes[k]||(S.votes[k]=[]);const i=arr.indexOf(m.pid);if(m.on&&i<0)arr.push(m.pid);if(!m.on&&i>=0)arr.splice(i,1);pub()}
   else if(m.t==='leave'){S.players=S.players.filter(x=>x.pid!==m.pid);pub()}
@@ -325,7 +333,7 @@ function hostTick(){
   if(!S)return;const now=Date.now();
   if(S.phase==='sort'&&now>=S.sortAt+SORT_MS){S.phase='play';S.endsAt=S.time?now+S.time*1000:0;pub()}
   else if(S.phase==='play'&&S.endsAt&&now>=S.endsAt){doStop('⏰ Tempo esgotado')}
-  else if(S.phase==='stopping'&&now>=S.stopAt+STOP_MS){S.phase='review';S.rc=0;S.votes={};pub()}
+  else if(S.phase==='stopping'&&now>=S.stopAt+STOP_MS){S.phase='review';S.rc=0;S.votes={};S.ovr={};pub();runAI()}
 }
 const H={
   start(){if(!S.cats.length){toast('Escolha pelo menos 1 categoria');return}S.players.forEach(p=>p.score=0);S.round=0;S.used=[];S.hist=[];H.next()},
@@ -334,7 +342,7 @@ const H={
     if(!pool.length){S.used=[];pool=LETTERS.filter(l=>!S.excl.includes(l))}
     if(!pool.length)pool=['A'];
     S.letter=pool[Math.floor(Math.random()*pool.length)];S.used.push(S.letter);
-    S.round++;S.ans={};S.votes={};S.rpts={};S.stopBy='';S.rc=0;S.phase='sort';S.sortAt=Date.now();S.endsAt=0;pub();
+    S.round++;S.ans={};S.votes={};S.ovr={};S.ai=null;S.rpts={};S.stopBy='';S.rc=0;S.phase='sort';S.sortAt=Date.now();S.endsAt=0;pub();
   },
   forceStop(){if(confirmBox('Encerrar a rodada agora?'))doStop('Anfitrião')},
   cat(d){S.rc=Math.max(0,Math.min(S.cats.length-1,S.rc+d));pub()},
@@ -355,6 +363,35 @@ const H={
 };
 function confirmBox(t){return window.confirm(t)}
 
+/* ============ Juiz IA (Pollinations, grátis e sem chave) ============ */
+let aiBusy=0,H_retryAI;
+async function runAI(){
+  if(!S)return;const round=S.round,letter=S.letter,cats=S.cats.slice(),L=letter.toLowerCase();
+  const items=[],seen=new Set();
+  cats.forEach((c,ci)=>S.players.forEach(p=>{const t=String((S.ans[p.pid]||{})[ci]||'').trim(),k=norm(t);if(!k||k[0]!==L)return;const id=ci+'|'+k;if(seen.has(id))return;seen.add(id);items.push({id,c,t})}));
+  if(!items.length){S.ai={st:'ok',round,v:{}};pub();return}
+  S.ai={st:'load',round,v:{}};pub();const my=++aiBusy;
+  const list=items.map((it,i)=>`${i+1}. Categoria "${it.c}": ${it.t}`).join('\n');
+  const sys='Você é o juiz de um jogo de Stop (Adedanha) em português do Brasil. Para cada resposta, decida se ela VALE: precisa ser uma palavra ou nome real, que pertença à categoria e comece com a letra '+letter+'. Seja razoável como numa brincadeira de família: aceite pequenos erros de acento ou digitação, nomes próprios reais, marcas reais, e palavras estrangeiras de uso comum no Brasil. Não aceite palavras inventadas, coisas que não são da categoria (ex.: "jumbo" não é cor, "jeans" não é marca) ou respostas vagas. Na categoria "Minha sogra é..." vale qualquer adjetivo. Responda SOMENTE com JSON no formato {"1":[1,"motivo curto"],"2":[0,"motivo curto"]} onde 1 = vale e 0 = não vale; motivo com no máximo 6 palavras.';
+  const msgs=[{role:'system',content:sys},{role:'user',content:'Letra: '+letter+'\n'+list}];
+  const parse=txt=>{const m=String(txt||'').match(/\{[\s\S]*\}/);if(!m)throw 0;const o=JSON.parse(m[0]);const v={};items.forEach((it,i)=>{const r=o[i+1]??o[String(i+1)];if(Array.isArray(r))v[it.id]=[r[0]?1:0,String(r[1]||'').slice(0,60)];else if(r!=null&&typeof r!=='object')v[it.id]=[r?1:0,''];});if(!Object.keys(v).length)throw 0;return v};
+  const tmo=ms=>{const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal};
+  const tries=[
+    async()=>{const r=await fetch('https://text.pollinations.ai/openai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'openai',messages:msgs,referrer:'stop-btambalo'}),signal:tmo(40000)});if(!r.ok)throw r.status;const j=await r.json();return parse(j.choices[0].message.content)},
+    async()=>{const r=await fetch('https://gen.pollinations.ai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'openai',messages:msgs}),signal:tmo(40000)});if(!r.ok)throw r.status;const j=await r.json();return parse(j.choices[0].message.content)},
+    async()=>{const r=await fetch('https://text.pollinations.ai/'+encodeURIComponent(sys+'\n\nLetra: '+letter+'\n'+list)+'?model=openai&json=true&referrer=stop-btambalo',{signal:tmo(40000)});if(!r.ok)throw r.status;return parse(await r.text())}
+  ];
+  for(let pass=0;pass<2;pass++){
+    for(const f of tries){
+      if(my!==aiBusy||!S||S.round!==round||S.phase!=='review')return;
+      try{const v=await f();if(my!==aiBusy||S.round!==round)return;S.ai={st:'ok',round,v};pub();sfx.pop();return}catch(e){}
+    }
+    await new Promise(r=>setTimeout(r,16000));
+  }
+  if(my===aiBusy&&S.round===round){S.ai={st:'fail',round,v:{}};pub()}
+}
+H_retryAI=()=>runAI();
+
 /* ============ Pontuação (igual para todos) ============ */
 function grade(s){
   const P=s.players,res=[],tot={};P.forEach(p=>tot[p.pid]=0);
@@ -362,7 +399,9 @@ function grade(s){
   const L=String(s.letter||'').toLowerCase();
   s.cats.forEach((c,ci)=>{
     const rows=P.map(p=>{const txt=String(((s.ans||{})[p.pid]||{})[ci]||'').trim(),k=norm(txt),votes=(s.votes||{})[ci+'|'+p.pid]||[];
-      const status=!k?'empty':k[0]!==L?'letter':votes.length>=need?'voted':'ok';return{pid:p.pid,name:p.name,txt,k,status,votes,pts:0}});
+      const key=ci+'|'+p.pid,o=(s.ovr||{})[key],ai=s.ai&&s.ai.v?s.ai.v[ci+'|'+k]:null;
+      const status=!k?'empty':o==='ok'?'ok':o==='no'?'no':k[0]!==L?'letter':votes.length>=need?'voted':(ai&&ai[0]===0)?'ai':'ok';
+      return{pid:p.pid,name:p.name,txt,k,status,votes,o,ai,pts:0}});
     const valid=rows.filter(r=>r.status==='ok');
     rows.forEach(r=>{if(r.status!=='ok')return;const d=valid.filter(o=>o.k===r.k).length;if(d>1){r.status='dup';r.pts=5}else r.pts=10;tot[r.pid]+=r.pts});
     res.push(rows);
@@ -536,21 +575,34 @@ function tickClock(){
 SHELL.review=()=>`<div class="screen paper"><div class="wrap" id="rv"></div></div>`;
 FILL.review=()=>{
   const g=grade(st),ci=Math.min(st.rc,st.cats.length-1),rows=g.res[ci],host=amHost(),last=ci===st.cats.length-1;
-  const tagTxt={ok:'',dup:'repetida',empty:'em branco',letter:'letra errada',voted:'anulada'};
+  const tagTxt={ok:'',dup:'repetida',empty:'em branco',letter:'letra errada',voted:'anulada na votação',ai:'',no:''};
+  const ai=st.ai,aiBox=!ai?'':ai.st==='load'?'<div class="aibox">🤖 A IA está conferindo as respostas…</div>'
+    :ai.st==='fail'?`<div class="aibox off">🤖 IA fora do ar agora — corrijam na votação.${host?' <button class="vote" onclick="H_retryAI()">Tentar de novo</button>':''}</div>`:'';
   $('#rv').innerHTML=`
   <div class="rhead"><div class="octa lt">${esc(st.letter)}</div><div style="flex:1"><b style="font-size:18px">Correção · Rodada ${st.round}</b><div class="muted" style="font-size:14px">${esc(st.stopBy)} deu STOP</div></div></div>
+  ${aiBox}
   <div class="card">
     <div class="catnav">${host?`<button class="btn sm" onclick="H.cat(-1)" ${ci?'':'disabled'} aria-label="Anterior">◀</button>`:''}
       <div class="cname">${esc(st.cats[ci])}<small>Categoria ${ci+1} de ${st.cats.length}</small></div>
       ${host?`<button class="btn sm" onclick="H.cat(1)" ${last?'disabled':''} aria-label="Próxima">▶</button>`:''}</div>
     <div class="dots">${st.cats.map((_,i)=>`<i class="${i<=ci?'on':''}"></i>`).join('')}</div>
     <ul class="ans">${rows.map(r=>{
-      const mine=r.pid===PID,can=!mine&&['ok','dup','voted'].includes(r.status),on=r.votes.includes(PID);
+      const mine=r.pid===PID,key=ci+'|'+r.pid,on=r.votes.includes(PID);
+      const canVote=!host&&!mine&&!r.o&&['ok','dup','voted','ai'].includes(r.status);
+      let note='';
+      if(r.o==='ok')note='✅ Liberada pelo anfitrião';
+      else if(r.o==='no')note='🚫 Anulada';
+      else if(r.ai&&r.k&&r.status!=='letter')note=(r.ai[0]?'🤖 IA: vale':'🤖 IA: não vale')+(r.ai[1]&&!/^ok$/i.test(r.ai[1])?' — '+esc(r.ai[1]):'');
+      let btns='';
+      if(canVote)btns+=`<button class="vote ${on?'on':''}" onclick="A.vote(${ci},'${r.pid}',${!on})">👎 ${on?'Anulei':'Não vale'}${r.votes.length?' · '+r.votes.length+'/'+g.need:''}</button> `;
+      if(host&&r.k){btns+=`<button class="vote ${r.o==='ok'?'ok':''}" onclick="A.ovr('${key}','${r.o==='ok'?'':'ok'}')">✓ Vale</button> <button class="vote ${r.o==='no'?'on':''}" onclick="A.ovr('${key}','${r.o==='no'?'':'no'}')">✗ Não vale</button>`}
+      else if(mine&&r.k&&r.o!=='ok'){btns+=`<button class="vote ${r.o==='no'?'on':''}" onclick="A.ovr('${key}','${r.o==='no'?'':'no'}')">✗ A minha não vale</button>`}
+      if(mine&&r.votes.length&&!r.o)note+=(note?'<br>':'')+r.votes.length+' voto(s) contra';
       return`<li class="s-${r.status}"><span>${avatar(r)}</span><div><div class="who">${esc(mine?'Você':r.name)}</div><div class="w">${r.txt?esc(r.txt):'— em branco —'}</div>
-        ${tagTxt[r.status]?`<div class="why">${tagTxt[r.status]}</div>`:''}
-        ${can?`<button class="vote ${on?'on':''}" onclick="A.vote(${ci},'${r.pid}',${!on})">👎 ${on?'Anulei':'Não vale'}${r.votes.length?' · '+r.votes.length+'/'+g.need:''}</button>`:(r.votes.length&&!mine?'':(mine&&r.votes.length?`<div class="why">${r.votes.length} voto(s) contra</div>`:''))}
+        ${tagTxt[r.status]?`<div class="why">${tagTxt[r.status]}</div>`:''}${note?`<div class="why">${note}</div>`:''}
+        ${btns?`<div class="vbtns">${btns}</div>`:''}
       </div><span class="pts p${r.pts}">${r.pts}</span></li>`}).join('')}</ul>
-    <p class="legend">10 = só você escreveu · 5 = repetida · 0 = em branco/letra errada/anulada<br>Resposta é anulada com ${g.need} voto(s) 👎</p>
+    <p class="legend">10 = só você escreveu · 5 = repetida · 0 = em branco/errada/anulada<br>A IA dá o primeiro parecer · ${g.need} voto(s) 👎 anulam · o anfitrião tem a palavra final</p>
   </div>
   ${host?(last?`<button class="btn grn" style="font-size:22px" onclick="H.close()">Fechar rodada ✓</button>`:`<button class="btn yel" style="font-size:22px" onclick="H.cat(1)">Próxima categoria ▶</button>`)
         :`<p class="center sub" style="font-size:20px">O anfitrião passa as categorias. Vote 👎 se alguma resposta não valer!</p>`}`;
@@ -594,7 +646,8 @@ const A={
   stop(){if(!st||st.phase!=='play'||!allFilled()||stopSent)return;stopSent=true;sfx.stop();
     if(amHost()){S.ans[PID]=cleanAns(myAns);doStop(myName)}else send({t:'stop',round:st.round,a:myAns});
     setTimeout(()=>{stopSent=false},3000)},
-  vote(ci,pid,on){sfx.pop();send({t:'vote',k:ci+'|'+pid,on})}
+  vote(ci,pid,on){sfx.pop();send({t:'vote',k:ci+'|'+pid,on})},
+  ovr(k,v){sfx.pop();send({t:'ovr',k,v:v||null})}
 };
 
 /* ============ Início ============ */
