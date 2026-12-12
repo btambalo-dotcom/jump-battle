@@ -136,6 +136,11 @@ input,select{font-family:inherit;-webkit-user-select:text;user-select:text}
 .hand .hc.sel .cd{filter:drop-shadow(0 0 8px #fff) drop-shadow(0 6px 10px rgba(0,0,0,.5))}
 .hand .hc.deal{animation:deal .45s backwards cubic-bezier(.2,1.3,.4,1)}
 @keyframes deal{from{transform:translateY(-60vh) rotate(180deg) scale(.4);opacity:0}}
+.mic{position:absolute;right:10px;top:22px;width:62px;height:62px;border-radius:50%;background:#fff;color:#111;font-size:28px;z-index:12;box-shadow:0 4px 12px rgba(0,0,0,.45);touch-action:none;-webkit-user-select:none;transition:transform .15s}
+.mic.rec{background:#e53935;color:#fff;transform:scale(1.3);animation:pulse .8s infinite alternate;font-size:18px;font-weight:900}
+.vbub{position:absolute;left:10px;top:26px;z-index:12;background:#fff;color:#111;border-radius:18px 18px 18px 4px;padding:8px 12px;font-size:15px;box-shadow:0 4px 12px rgba(0,0,0,.4);max-width:62vw;animation:tin .3s}
+.vbub button{background:#1b8f43;color:#fff;border-radius:999px;padding:4px 10px;font-weight:800;font-size:14px}
+.vtip{position:absolute;right:80px;top:40px;z-index:12;background:rgba(0,0,0,.75);padding:5px 10px;border-radius:999px;font-size:13px;font-weight:700}
 .hint{position:absolute;top:2px;left:0;right:0;text-align:center;font-size:12px;opacity:.7}
 .pact{display:flex;gap:10px;padding:8px 12px 12px}
 .pact button{flex:1;padding:14px 8px;border-radius:14px;font-weight:900;font-size:18px;color:#fff;background:rgba(255,255,255,.14)}
@@ -363,6 +368,9 @@ function host(opt={}){
       conns.forEach(o=>{if(o.pid===c.pid)o.seat=i});
       slap(.4);commit();return;
     }
+    if(d.t==='audio'){const i=c.seat;if(i==null||typeof d.b64!=='string'||d.b64.length>700000)return;
+      const msg={t:'audio',id:Date.now()+Math.random(),from:nm(i),seat:i,team:teamOf(i),mime:String(d.mime||'').slice(0,60),b64:d.b64,dur:Math.min(30,+d.dur||0)};
+      conns.forEach(o=>{if(o!==c&&o.open&&o.seat!=null&&o.pid!==c.pid)try{o.send(msg)}catch(e){}});return}
     if(d.t==='sair'){const i=c.seat;if(i!=null&&S.phase==='lobby'){S.seats[i]=null;conns.forEach(o=>{if(o.pid===c.pid)o.seat=null});commit()}return}
     const i=c.seat;if(i==null)return;
     if(d.t==='play')playCard(i,d);
@@ -752,6 +760,7 @@ function phone(room,opt={}){
   }
   function handle(d){
       if(!d)return;
+      if(d.t==='audio'){playVoice(d);return}
       if(d.t==='lobby'){lobby=d;st=null;draw();return}
       if(d.t!=='st')return;
       const newHand=d.handId!==lastHand;
@@ -770,7 +779,66 @@ function phone(room,opt={}){
   if(!LOC)document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!(conn&&conn.open)){if(peer&&peer.open)openConn();else connect()}});
   document.addEventListener('touchstart',()=>ac(),{once:true});
 
+  /* ----- áudio (walkie-talkie) ----- */
+  let rec=null,wantStop=false,recTick=null,voice=null,voiceTimer=null,sentAt=0;
+  const setSess=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}};
+  async function recStart(){
+    if(rec||!navigator.mediaDevices?.getUserMedia){if(!navigator.mediaDevices)alert('Este navegador não deixa gravar áudio.');return}
+    wantStop=false;ac();setSess('play-and-record');
+    let stream;
+    try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
+    catch(e){setSess('playback');alert('Não consegui usar o microfone.\nPermita o microfone para este site (Ajustes do Safari/Chrome) e tente de novo.');return}
+    const mime=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m))||'';
+    let mr;try{mr=new MediaRecorder(stream,mime?{mimeType:mime,audioBitsPerSecond:32000}:undefined)}catch(e){mr=new MediaRecorder(stream)}
+    const chunks=[];rec={mr,chunks,t0:Date.now(),stream,cancel:false};
+    mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+    mr.onstop=()=>{
+      const r=rec;rec=null;clearInterval(recTick);stream.getTracks().forEach(t=>t.stop());setSess('playback');
+      const dur=(Date.now()-r.t0)/1000;
+      if(r.cancel||!chunks.length){draw();return}
+      const blob=new Blob(chunks,{type:mr.mimeType||mime||'audio/mp4'});
+      const fr=new FileReader();fr.onload=()=>{const s=String(fr.result),b64=s.slice(s.indexOf(',')+1);
+        send({t:'audio',mime:blob.type,b64,dur:Math.round(dur*10)/10});sentAt=Date.now();tone(1200,0,.08);draw();setTimeout(draw,1600)};
+      fr.readAsDataURL(blob);
+    };
+    mr.start();navigator.vibrate?.(30);tone(700,0,.06);
+    recTick=setInterval(()=>{const el=document.getElementById('micT');const s=(Date.now()-rec.t0)/1000;if(el)el.textContent=s.toFixed(0)+'s';if(s>=20)recStop()},200);
+    draw();if(wantStop)recStop();
+  }
+  function recStop(){
+    if(!rec){wantStop=true;return}
+    if(rec.mr.state==='inactive')return;
+    if(Date.now()-rec.t0<500){rec.cancel=true;voiceTip=Date.now()}
+    try{rec.mr.stop()}catch(e){}
+  }
+  let voiceTip=0;
+  function b64buf(b){const bin=atob(b),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u.buffer}
+  function playVoice(d){
+    voice=d;navigator.vibrate?.(60);
+    clearTimeout(voiceTimer);voiceTimer=setTimeout(()=>{voice=null;draw()},(d.dur+4)*1000);
+    const a=ac();
+    const fallback=()=>{try{const el=new Audio('data:'+(d.mime||'audio/mp4')+';base64,'+d.b64);el.play().then(()=>{voice.playing=1;draw()}).catch(()=>{voice.blocked=1;draw()})}catch(e){voice.blocked=1;draw()}};
+    if(!a){fallback();return draw()}
+    a.decodeAudioData(b64buf(d.b64)).then(buf=>{const s=a.createBufferSource();s.buffer=buf;const g=a.createGain();g.gain.value=1.6;s.connect(g);g.connect(a.destination);s.start();if(voice===d){voice.playing=1;draw()}}).catch(fallback);
+    draw();
+  }
+  function bindMic(){
+    const m=document.getElementById('mic');if(!m)return;
+    const down=e=>{e.preventDefault();holding=true;recStart()};
+    m.addEventListener('touchstart',down,{passive:false});m.addEventListener('mousedown',down);
+    m.addEventListener('contextmenu',e=>e.preventDefault());
+  }
+  let holding=false;const up=()=>{if(holding){holding=false;recStop()}};
+  document.addEventListener('touchend',up);document.addEventListener('touchcancel',up);document.addEventListener('mouseup',up);
+  function micHTML(){
+    const recOn=!!rec;
+    const bubble=voice?`<div class="vbub">${voice.blocked?`<button onclick="P.replay()">▶ Ouvir</button>`:'🔊'} <b>${esc(voice.from)}</b> <span>${voice.dur?Math.round(voice.dur)+'s':''}</span>${voice.blocked?'':` <button onclick="P.replay()">↻</button>`}</div>`:'';
+    const tip=Date.now()-voiceTip<1800?'<div class="vtip">Segure o botão enquanto fala</div>':Date.now()-sentAt<1500?'<div class="vtip">Áudio enviado ✓</div>':'';
+    return `${bubble}${tip}<button id="mic" class="mic ${recOn?'rec':''}" aria-label="Segure para falar">${recOn?'<span id="micT">0s</span>':'🎤'}</button>`;
+  }
+
   window.P={
+    replay(){if(voice){const d=voice;voice=null;playVoice(d)}},
     join(i){const n=document.getElementById('nome').value.trim();if(!n){alert('Digite seu nome');return}localStorage.setItem('truco_nome',n);ac();send({t:'join',seat:i,name:n})},
     tap(k){if(!st||throwing)return;const myTurn=st.phase==='play'&&st.turn===st.seat;
       if(sel===k&&myTurn){throwCard(k);return}sel=k;slap(.2);draw()},
@@ -860,9 +928,9 @@ function phone(room,opt={}){
     if(st.flash&&st.flash.id!==seenFlash){seenFlash=st.flash.id;flashTxt=st.flash.text+(st.flash.sub?' · '+st.flash.sub:'');flashUntil=Date.now()+2800;setTimeout(()=>draw(),2900)}
     const ftoast=Date.now()<flashUntil?`<div class="ptoast">${esc(flashTxt)}</div>`:'';
     const endb=LOC&&st.phase==='gameEnd'?`<div class="pact"><button class="pl" onclick="H.again()">▶ Nova partida</button></div>`:'';
-    app.innerHTML=`<div class="ph">${head}${status!=='ok'?'<div class="warn">Reconectando…</div>':''}${sc}${info}<div class="pst ${myTurn?'my':''}">${status_}</div>${mesa}<div class="hand">${hint}${hv}</div>${acts}${modal}${ftoast}${endb}</div>`;
+    app.innerHTML=`<div class="ph">${head}${status!=='ok'?'<div class="warn">Reconectando…</div>':''}${sc}${info}<div class="pst ${myTurn?'my':''}">${status_}</div>${mesa}<div class="hand">${hint}${micHTML()}${hv}</div>${acts}${modal}${ftoast}${endb}</div>`;
     if(LOC&&H.isMenu())app.insertAdjacentHTML('beforeend',H.menuHTML());
-    bindSwipe();
+    bindSwipe();bindMic();
   }
   draw();if(!LOC)connect();
 }
